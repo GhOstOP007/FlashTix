@@ -48,6 +48,7 @@ interface Reservation {
 interface EventBookingPanelProps {
   eventId: number;
   onRequireAuth: () => void;
+  onViewTickets?: (reservationId: string) => void;
 }
 
 interface PendingAttempt {
@@ -125,6 +126,7 @@ function readAttempt(key: string): PendingAttempt | null {
 export default function EventBookingPanel({
   eventId,
   onRequireAuth,
+  onViewTickets,
 }: EventBookingPanelProps) {
   const { user, accessToken, isAuthenticated, logout } = useAuth();
 
@@ -678,9 +680,19 @@ export default function EventBookingPanel({
             <div className="active-reservation" role="status">
               <h4>Booking Confirmed</h4>
               <p>
-                Your ticket has been confirmed and is available in My Bookings.
+                Your seats are confirmed and unique QR tickets have been issued.
               </p>
               <code>{confirmedReservationId}</code>
+              {onViewTickets && (
+                <button
+                  type="button"
+                  className="view-tickets-button"
+                  onClick={() => onViewTickets(confirmedReservationId)}
+                >
+                  <Ticket size={17} />
+                  View QR Tickets
+                </button>
+              )}
             </div>
           ) : reservation ? (
             <div className="active-reservation">

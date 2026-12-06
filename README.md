@@ -190,6 +190,10 @@ npm run build
 | `POST` | `/api/reservations` | Hold seats |
 | `GET` | `/api/reservations/{id}` | Reservation details |
 | `POST` | `/api/reservations/{id}/cancel` | Cancel a hold |
+| `GET` | `/api/tickets` | List my QR tickets |
+| `GET` | `/api/tickets/{id}` | Get ticket details |
+| `GET` | `/api/tickets/{id}/qr` | Get signed ticket QR payload & SVG |
+| `GET` | `/api/tickets/{id}/download` | Download e-ticket pass |
 | `POST` | `/api/dev/razorpay/orders` | Create Test Mode order |
 | `POST` | `/api/dev/razorpay/orders/{id}/verify-checkout` | Verify Checkout and attempt fulfilment |
 | `GET` | `/api/dev/razorpay/orders/{id}/reconcile` | Reconcile payment |
@@ -205,7 +209,8 @@ npm run build
 - [x] Server-verified payment fulfilment flow
 - [x] Automatic webhook-driven payment recovery
 - [x] Scheduled reconciliation and late-payment compensation
-- [ ] QR-code tickets and venue check-in
+- [x] Unique QR-code tickets and e-ticket download
+- [ ] Venue QR check-in and ticket validation
 - [ ] Admin dashboard and reporting
 - [ ] Email confirmations
 - [ ] Production hardening, security tests, and deployment

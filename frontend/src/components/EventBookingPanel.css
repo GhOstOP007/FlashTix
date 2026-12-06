@@ -777,3 +777,22 @@
     transition: none;
   }
 }
+
+.view-tickets-button {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-tickets-button:hover {
+  background: rgba(56, 189, 248, 0.25);
+}

@@ -21,9 +21,14 @@ public class MockPaymentService {
     private static final String PROVIDER = "MOCK";
 
     private final JdbcTemplate jdbc;
+    private final TicketService ticketService;
 
-    public MockPaymentService(JdbcTemplate jdbc) {
+    public MockPaymentService(
+            JdbcTemplate jdbc,
+            TicketService ticketService) {
+
         this.jdbc = jdbc;
+        this.ticketService = ticketService;
     }
 
     private record ReservationRow(
@@ -362,6 +367,8 @@ public class MockPaymentService {
                 attemptId,
                 orderId,
                 PROVIDER);
+
+        ticketService.issueTicketsForConfirmedReservation(reservationId);
 
         return getOrderInternal(orderId);
     }

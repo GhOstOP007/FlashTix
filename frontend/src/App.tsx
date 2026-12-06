@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  QrCode,
   Search,
   Ticket,
   TicketCheck,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 
 import MyBookings from "./components/MyBookings";
+import MyTickets from "./components/MyTickets";
 import AuthModal from "./components/AuthModal";
 import EventBookingPanel from "./components/EventBookingPanel";
 
@@ -79,6 +81,12 @@ function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const [myBookingsOpen, setMyBookingsOpen] = useState(false);
+
+  const [myTicketsOpen, setMyTicketsOpen] = useState(false);
+
+  const [ticketReservationFilter, setTicketReservationFilter] = useState<
+    string | null
+  >(null);
 
   // -------------------------------------------
   // EVENT STATE
@@ -186,9 +194,18 @@ function App() {
 
   function handleLogout() {
     setMyBookingsOpen(false);
+    setMyTicketsOpen(false);
+    setTicketReservationFilter(null);
     setAuthModalOpen(false);
     setSelectedEvent(null);
     logout();
+  }
+
+  function openTicketsForReservation(reservationId?: string) {
+    setSelectedEvent(null);
+    setMyBookingsOpen(false);
+    setTicketReservationFilter(reservationId ?? null);
+    setMyTicketsOpen(true);
   }
 
   // -------------------------------------------
@@ -223,11 +240,21 @@ function App() {
                   className="nav-auth-button bookings"
                   onClick={() => {
                     setSelectedEvent(null);
+                    setMyTicketsOpen(false);
                     setMyBookingsOpen(true);
                   }}
                 >
                   <TicketCheck size={17} />
                   My Bookings
+                </button>
+
+                <button
+                  type="button"
+                  className="nav-auth-button bookings"
+                  onClick={() => openTicketsForReservation()}
+                >
+                  <QrCode size={17} />
+                  My Tickets
                 </button>
 
                 <button
@@ -487,6 +514,9 @@ function App() {
               key={selectedEvent.id}
               eventId={selectedEvent.id}
               onRequireAuth={openLogin}
+              onViewTickets={(reservationId) =>
+                openTicketsForReservation(reservationId)
+              }
             />
           </section>
         </div>
@@ -506,6 +536,24 @@ function App() {
         <MyBookings
           onClose={() => {
             setMyBookingsOpen(false);
+          }}
+          onViewTickets={(reservationId) =>
+            openTicketsForReservation(reservationId)
+          }
+        />
+      )}
+
+      {/* ===================================== */}
+      {/* MY TICKETS MODAL */}
+      {/* ===================================== */}
+
+      {myTicketsOpen && isAuthenticated && (
+        <MyTickets
+          key={ticketReservationFilter ?? "all"}
+          initialReservationId={ticketReservationFilter}
+          onClose={() => {
+            setMyTicketsOpen(false);
+            setTicketReservationFilter(null);
           }}
         />
       )}

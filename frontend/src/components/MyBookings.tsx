@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Clock3,
   MapPin,
+  QrCode,
   RefreshCw,
   Ticket,
   X,
@@ -57,6 +58,7 @@ interface BookingInfo {
 
 interface MyBookingsProps {
   onClose: () => void;
+  onViewTickets?: (reservationId: string) => void;
 }
 
 const FILTERS: BookingFilter[] = [
@@ -124,7 +126,10 @@ async function getError(response: Response) {
   return `Request failed (HTTP ${response.status})`;
 }
 
-export default function MyBookings({ onClose }: MyBookingsProps) {
+export default function MyBookings({
+  onClose,
+  onViewTickets,
+}: MyBookingsProps) {
   const { user, accessToken, isAuthenticated, logout } = useAuth();
 
   const [bookings, setBookings] = useState<Reservation[]>([]);
@@ -565,6 +570,17 @@ export default function MyBookings({ onClose }: MyBookingsProps) {
                       <code>{booking.reservationId}</code>
                     </div>
 
+                    {status === "CONFIRMED" && onViewTickets && (
+                      <button
+                        type="button"
+                        className="my-booking-tickets"
+                        onClick={() => onViewTickets(booking.reservationId)}
+                      >
+                        <QrCode size={16} />
+                        View Tickets
+                      </button>
+                    )}
+
                     {status === "HELD" && (
                       <button
                         type="button"
@@ -585,8 +601,8 @@ export default function MyBookings({ onClose }: MyBookingsProps) {
 
                   {status === "HELD" && (
                     <p className="my-booking-note">
-                      This is a temporary hold, not a confirmed ticket. Payment
-                      integration is coming later.
+                      This is a temporary hold, not a confirmed ticket. Complete
+                      payment before the timer expires to issue your QR tickets.
                     </p>
                   )}
                 </article>

@@ -14,9 +14,14 @@ import java.util.UUID;
 public class PaymentFulfillmentEngine {
 
     private final JdbcTemplate jdbc;
+    private final TicketService ticketService;
 
-    public PaymentFulfillmentEngine(JdbcTemplate jdbc) {
+    public PaymentFulfillmentEngine(
+            JdbcTemplate jdbc,
+            TicketService ticketService) {
+
         this.jdbc = jdbc;
+        this.ticketService = ticketService;
     }
 
     public record VerifiedCapture(
@@ -340,6 +345,8 @@ public class PaymentFulfillmentEngine {
             throw conflict(
                     "Payment order transition failed");
         }
+
+        ticketService.issueTicketsForConfirmedReservation(reservationId);
 
         return new FulfillmentResult(
                 orderId, reservationId,

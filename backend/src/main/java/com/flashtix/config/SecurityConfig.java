@@ -84,12 +84,14 @@ public class SecurityConfig {
                                                         "/api/auth/me").authenticated();
 
                                         // ========================================
-                                        // 5. AUTHENTICATED RESERVATIONS
+                                        // 5. AUTHENTICATED RESERVATIONS & TICKETS
                                         // ========================================
 
                                         auth.requestMatchers(
                                                         "/api/reservations",
-                                                        "/api/reservations/**").authenticated();
+                                                        "/api/reservations/**",
+                                                        "/api/tickets",
+                                                        "/api/tickets/**").authenticated();
 
                                         // ========================================
                                         // 6. DEVELOPMENT-ONLY ENDPOINTS

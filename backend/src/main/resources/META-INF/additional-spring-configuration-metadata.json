@@ -58,5 +58,10 @@
     "name": "flashtix.razorpay.unpaid-grace-minutes",
     "type": "java.lang.Integer",
     "description": "Minutes after reservation expiry before unpaid Razorpay orders are closed as EXPIRED or FAILED"
+  },
+  {
+    "name": "flashtix.tickets.qr-secret-base64",
+    "type": "java.lang.String",
+    "description": "Base64-encoded 256-bit secret key used to sign opaque ticket QR payloads"
   }
 ]}

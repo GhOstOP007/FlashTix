@@ -111,11 +111,14 @@ public class SecurityConfig {
                                                         "/api/tickets/**").authenticated();
 
                                         // ========================================
-                                        // 5B. STAFF & ADMIN CHECK-IN
+                                        // 5B. STAFF & ADMIN CHECK-IN & DASHBOARD
                                         // ========================================
 
                                         auth.requestMatchers(
                                                         "/api/admin/tickets/**").hasAnyRole("STAFF", "ADMIN");
+
+                                        auth.requestMatchers(
+                                                        "/api/admin/**").hasRole("ADMIN");
 
                                         // ========================================
                                         // 6. DEVELOPMENT-ONLY ENDPOINTS

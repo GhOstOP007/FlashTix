@@ -44,7 +44,7 @@ public class EventService {
     public List<EventResponse> getUpcomingEvents() {
 
         return repository
-            .findByStartTimeAfterOrderByStartTimeAsc(
+            .findByActiveTrueAndStartTimeAfterOrderByStartTimeAsc(
                 Instant.now()
             )
             .stream()
@@ -75,6 +75,8 @@ public class EventService {
             event.getStartTime(),
             event.getVenueName(),
             event.getCity(),
+            event.getPosterUrl(),
+            event.isActive(),
             event.getCreatedAt()
         );
     }

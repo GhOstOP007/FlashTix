@@ -10,4 +10,7 @@ public interface EventRepository
 
     List<Event> findByStartTimeAfterOrderByStartTimeAsc(
             Instant time);
+
+    List<Event> findByActiveTrueAndStartTimeAfterOrderByStartTimeAsc(
+            Instant time);
 }

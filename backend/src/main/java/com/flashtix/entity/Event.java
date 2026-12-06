@@ -29,6 +29,12 @@ public class Event {
     @Column(nullable = false)
     private String city;
 
+    @Column(name = "poster_url", columnDefinition = "TEXT")
+    private String posterUrl;
+
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -43,12 +49,26 @@ public class Event {
             Instant startTime,
             String venueName,
             String city) {
+        this(title, description, category, startTime, venueName, city, null, true);
+    }
+
+    public Event(
+            String title,
+            String description,
+            String category,
+            Instant startTime,
+            String venueName,
+            String city,
+            String posterUrl,
+            boolean active) {
         this.title = title;
         this.description = description;
         this.category = category;
         this.startTime = startTime;
         this.venueName = venueName;
         this.city = city;
+        this.posterUrl = posterUrl;
+        this.active = active;
     }
 
     @PrePersist
@@ -84,7 +104,38 @@ public class Event {
         return city;
     }
 
+    public String getPosterUrl() {
+        return posterUrl;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void updateDetails(
+            String title,
+            String description,
+            String category,
+            Instant startTime,
+            String venueName,
+            String city,
+            String posterUrl,
+            boolean active) {
+        this.title = title;
+        this.description = description;
+        this.category = category;
+        this.startTime = startTime;
+        this.venueName = venueName;
+        this.city = city;
+        this.posterUrl = posterUrl;
+        this.active = active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

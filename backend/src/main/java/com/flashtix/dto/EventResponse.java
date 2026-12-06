@@ -10,5 +10,7 @@ public record EventResponse(
         Instant startTime,
         String venueName,
         String city,
+        String posterUrl,
+        boolean active,
         Instant createdAt) {
 }

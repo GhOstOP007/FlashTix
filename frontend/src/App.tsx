@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarDays,
   Clock3,
+  LayoutDashboard,
   LogIn,
   LogOut,
   MapPin,
@@ -19,6 +20,7 @@ import {
 import MyBookings from "./components/MyBookings";
 import MyTickets from "./components/MyTickets";
 import TicketScanner from "./components/TicketScanner";
+import AdminDashboard from "./components/AdminDashboard";
 import AuthModal from "./components/AuthModal";
 import EventBookingPanel from "./components/EventBookingPanel";
 
@@ -38,6 +40,7 @@ type Event = {
   startTime: string;
   venueName: string;
   city: string;
+  posterUrl?: string | null;
   createdAt: string;
 };
 
@@ -87,6 +90,10 @@ function App() {
   const [myTicketsOpen, setMyTicketsOpen] = useState(false);
 
   const [scannerOpen, setScannerOpen] = useState(false);
+
+  const [adminOpen, setAdminOpen] = useState(false);
+
+  const [catalogRefreshKey, setCatalogRefreshKey] = useState(0);
 
   const [ticketReservationFilter, setTicketReservationFilter] = useState<
     string | null
@@ -155,7 +162,7 @@ function App() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [catalogRefreshKey]);
 
   // -------------------------------------------
   // FILTER EVENTS
@@ -200,6 +207,7 @@ function App() {
     setMyBookingsOpen(false);
     setMyTicketsOpen(false);
     setScannerOpen(false);
+    setAdminOpen(false);
     setTicketReservationFilter(null);
     setAuthModalOpen(false);
     setSelectedEvent(null);
@@ -210,12 +218,15 @@ function App() {
     setSelectedEvent(null);
     setMyBookingsOpen(false);
     setScannerOpen(false);
+    setAdminOpen(false);
     setTicketReservationFilter(reservationId ?? null);
     setMyTicketsOpen(true);
   }
 
   const canScanTickets =
     isAuthenticated && (user?.role === "STAFF" || user?.role === "ADMIN");
+
+  const isAdmin = isAuthenticated && user?.role === "ADMIN";
 
   // -------------------------------------------
   // RENDER
@@ -274,11 +285,29 @@ function App() {
                       setSelectedEvent(null);
                       setMyBookingsOpen(false);
                       setMyTicketsOpen(false);
+                      setAdminOpen(false);
                       setScannerOpen(true);
                     }}
                   >
                     <ScanLine size={17} />
                     Gate Scanner
+                  </button>
+                )}
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="nav-auth-button bookings"
+                    onClick={() => {
+                      setSelectedEvent(null);
+                      setMyBookingsOpen(false);
+                      setMyTicketsOpen(false);
+                      setScannerOpen(false);
+                      setAdminOpen(true);
+                    }}
+                  >
+                    <LayoutDashboard size={17} />
+                    Admin
                   </button>
                 )}
 
@@ -432,7 +461,22 @@ function App() {
                   <div className={`event-art ` + event.category.toLowerCase()}>
                     <span className="category-label">{event.category}</span>
 
-                    <Ticket size={72} strokeWidth={0.8} className="art-icon" />
+                    {event.posterUrl ? (
+                      <img
+                        src={event.posterUrl}
+                        alt={event.title}
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          opacity: 0.45,
+                        }}
+                      />
+                    ) : (
+                      <Ticket size={72} strokeWidth={0.8} className="art-icon" />
+                    )}
                   </div>
 
                   <div className="event-body">
@@ -591,6 +635,21 @@ function App() {
         <TicketScanner
           onClose={() => {
             setScannerOpen(false);
+          }}
+        />
+      )}
+
+      {/* ===================================== */}
+      {/* ADMIN DASHBOARD MODAL */}
+      {/* ===================================== */}
+
+      {adminOpen && isAdmin && (
+        <AdminDashboard
+          onClose={() => {
+            setAdminOpen(false);
+          }}
+          onCatalogChanged={() => {
+            setCatalogRefreshKey((k) => k + 1);
           }}
         />
       )}

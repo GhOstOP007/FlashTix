@@ -9,13 +9,16 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 
-import org.springframework.security.config.Customizer;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -27,9 +30,23 @@ public class SecurityConfig {
         }
 
         @Bean
+        public JwtAuthenticationConverter jwtAuthenticationConverter() {
+                JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+                converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+                        String role = jwt.getClaimAsString("role");
+                        if (role == null || role.isBlank()) {
+                                return List.of();
+                        }
+                        return List.of(new SimpleGrantedAuthority("ROLE_" + role.trim()));
+                });
+                return converter;
+        }
+
+        @Bean
         public SecurityFilterChain securityFilterChain(
                         HttpSecurity http,
-                        Environment environment) throws Exception {
+                        Environment environment,
+                        JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
 
                 boolean devMode = environment.acceptsProfiles(
                                 Profiles.of("dev"));
@@ -94,6 +111,13 @@ public class SecurityConfig {
                                                         "/api/tickets/**").authenticated();
 
                                         // ========================================
+                                        // 5B. STAFF & ADMIN CHECK-IN
+                                        // ========================================
+
+                                        auth.requestMatchers(
+                                                        "/api/admin/tickets/**").hasAnyRole("STAFF", "ADMIN");
+
+                                        // ========================================
                                         // 6. DEVELOPMENT-ONLY ENDPOINTS
                                         // ========================================
 
@@ -137,8 +161,10 @@ public class SecurityConfig {
                                         auth.anyRequest().denyAll();
                                 })
 
-                                // Validate JWT signatures, issuer and expiry.
-                                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                                // Validate JWT signatures, issuer, expiry, and role claims.
+                                .oauth2ResourceServer(oauth2 -> oauth2.jwt(
+                                                jwt -> jwt.jwtAuthenticationConverter(
+                                                                jwtAuthenticationConverter)));
 
                 return http.build();
         }

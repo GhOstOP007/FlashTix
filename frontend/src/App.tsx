@@ -8,6 +8,7 @@ import {
   LogOut,
   MapPin,
   QrCode,
+  ScanLine,
   Search,
   Ticket,
   TicketCheck,
@@ -17,6 +18,7 @@ import {
 
 import MyBookings from "./components/MyBookings";
 import MyTickets from "./components/MyTickets";
+import TicketScanner from "./components/TicketScanner";
 import AuthModal from "./components/AuthModal";
 import EventBookingPanel from "./components/EventBookingPanel";
 
@@ -83,6 +85,8 @@ function App() {
   const [myBookingsOpen, setMyBookingsOpen] = useState(false);
 
   const [myTicketsOpen, setMyTicketsOpen] = useState(false);
+
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const [ticketReservationFilter, setTicketReservationFilter] = useState<
     string | null
@@ -195,6 +199,7 @@ function App() {
   function handleLogout() {
     setMyBookingsOpen(false);
     setMyTicketsOpen(false);
+    setScannerOpen(false);
     setTicketReservationFilter(null);
     setAuthModalOpen(false);
     setSelectedEvent(null);
@@ -204,9 +209,13 @@ function App() {
   function openTicketsForReservation(reservationId?: string) {
     setSelectedEvent(null);
     setMyBookingsOpen(false);
+    setScannerOpen(false);
     setTicketReservationFilter(reservationId ?? null);
     setMyTicketsOpen(true);
   }
+
+  const canScanTickets =
+    isAuthenticated && (user?.role === "STAFF" || user?.role === "ADMIN");
 
   // -------------------------------------------
   // RENDER
@@ -256,6 +265,22 @@ function App() {
                   <QrCode size={17} />
                   My Tickets
                 </button>
+
+                {canScanTickets && (
+                  <button
+                    type="button"
+                    className="nav-auth-button bookings"
+                    onClick={() => {
+                      setSelectedEvent(null);
+                      setMyBookingsOpen(false);
+                      setMyTicketsOpen(false);
+                      setScannerOpen(true);
+                    }}
+                  >
+                    <ScanLine size={17} />
+                    Gate Scanner
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -554,6 +579,18 @@ function App() {
           onClose={() => {
             setMyTicketsOpen(false);
             setTicketReservationFilter(null);
+          }}
+        />
+      )}
+
+      {/* ===================================== */}
+      {/* GATE TICKET SCANNER MODAL */}
+      {/* ===================================== */}
+
+      {scannerOpen && canScanTickets && (
+        <TicketScanner
+          onClose={() => {
+            setScannerOpen(false);
           }}
         />
       )}

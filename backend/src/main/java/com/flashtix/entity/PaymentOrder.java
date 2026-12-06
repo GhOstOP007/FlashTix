@@ -44,6 +44,18 @@ public class PaymentOrder {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "reconciliation_attempts", nullable = false)
+    private int reconciliationAttempts;
+
+    @Column(name = "last_reconciled_at")
+    private Instant lastReconciledAt;
+
+    @Column(name = "next_reconcile_at", nullable = false)
+    private Instant nextReconcileAt;
+
+    @Column(name = "last_reconciliation_error", columnDefinition = "TEXT")
+    private String lastReconciliationError;
+
     protected PaymentOrder() {
     }
 
@@ -85,5 +97,21 @@ public class PaymentOrder {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public int getReconciliationAttempts() {
+        return reconciliationAttempts;
+    }
+
+    public Instant getLastReconciledAt() {
+        return lastReconciledAt;
+    }
+
+    public Instant getNextReconcileAt() {
+        return nextReconcileAt;
+    }
+
+    public String getLastReconciliationError() {
+        return lastReconciliationError;
     }
 }

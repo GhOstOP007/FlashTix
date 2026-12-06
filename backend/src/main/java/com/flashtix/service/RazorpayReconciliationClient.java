@@ -10,6 +10,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -74,6 +75,45 @@ public class RazorpayReconciliationClient {
 
         JsonNode root = getJson(providerOrderId, "");
 
+        return toProviderOrder(root);
+    }
+
+    /**
+     * Fetches Razorpay orders matching a local receipt ID
+     * (used to recover orders whose creation response was uncertain).
+     */
+    public List<ProviderOrder> fetchOrdersByReceipt(String receipt) {
+
+        if (receipt == null || receipt.isBlank() || receipt.length() > 40) {
+            throw new IllegalArgumentException("Invalid receipt");
+        }
+
+        String encoded = URLEncoder.encode(receipt, StandardCharsets.UTF_8);
+        URI uri = URI.create("https://api.razorpay.com/v1/orders?receipt=" + encoded);
+
+        JsonNode root = sendGet(uri);
+        JsonNode items = root.get("items");
+
+        if (items == null || !items.isArray()) {
+            throw new IllegalStateException("Invalid Razorpay order collection");
+        }
+
+        List<ProviderOrder> orders = new ArrayList<>();
+        for (JsonNode item : items) {
+            orders.add(toProviderOrder(item));
+        }
+
+        JsonNode countNode = root.get("count");
+        if (countNode == null || !countNode.isIntegralNumber()
+                || countNode.asLong() != orders.size()) {
+            throw new IllegalStateException(
+                    "Incomplete Razorpay order collection; manual reconciliation required");
+        }
+
+        return List.copyOf(orders);
+    }
+
+    private static ProviderOrder toProviderOrder(JsonNode root) {
         return new ProviderOrder(
                 requiredText(root, "id"),
                 requiredText(root, "receipt"),
@@ -132,6 +172,11 @@ public class RazorpayReconciliationClient {
 
         URI uri = URI.create(
                 BASE_URL + providerOrderId + suffix);
+
+        return sendGet(uri);
+    }
+
+    private JsonNode sendGet(URI uri) {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(uri)

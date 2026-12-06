@@ -18,5 +18,45 @@
     "name": "flashtix.razorpay.webhook-secret",
     "type": "java.lang.String",
     "description": "A description for 'flashtix.razorpay.webhook-secret'"
+  },
+  {
+    "name": "flashtix.razorpay.orders-enabled",
+    "type": "java.lang.Boolean",
+    "description": "Enable Razorpay Test Mode order and recovery endpoints"
+  },
+  {
+    "name": "flashtix.razorpay.key-id",
+    "type": "java.lang.String",
+    "description": "Razorpay Test Mode public key ID"
+  },
+  {
+    "name": "flashtix.razorpay.key-secret",
+    "type": "java.lang.String",
+    "description": "Razorpay Test Mode secret key"
+  },
+  {
+    "name": "flashtix.razorpay.recovery-job-enabled",
+    "type": "java.lang.Boolean",
+    "description": "Enable the scheduled payment recovery background tick"
+  },
+  {
+    "name": "flashtix.razorpay.recovery-delay-ms",
+    "type": "java.lang.Long",
+    "description": "Delay in milliseconds between scheduled payment recovery runs"
+  },
+  {
+    "name": "flashtix.razorpay.webhook-max-attempts",
+    "type": "java.lang.Integer",
+    "description": "Maximum processing attempts for a durable Razorpay webhook event"
+  },
+  {
+    "name": "flashtix.razorpay.recovery-min-age-seconds",
+    "type": "java.lang.Integer",
+    "description": "Minimum age in seconds before pending payment orders are picked up by scheduled reconciliation"
+  },
+  {
+    "name": "flashtix.razorpay.unpaid-grace-minutes",
+    "type": "java.lang.Integer",
+    "description": "Minutes after reservation expiry before unpaid Razorpay orders are closed as EXPIRED or FAILED"
   }
 ]}

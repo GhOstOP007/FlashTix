@@ -203,8 +203,8 @@ npm run build
 - [x] JWT authentication and booking history
 - [x] Razorpay Test Mode Checkout
 - [x] Server-verified payment fulfilment flow
-- [ ] Automatic webhook-driven payment recovery
-- [ ] Scheduled reconciliation and late-payment compensation
+- [x] Automatic webhook-driven payment recovery
+- [x] Scheduled reconciliation and late-payment compensation
 - [ ] QR-code tickets and venue check-in
 - [ ] Admin dashboard and reporting
 - [ ] Email confirmations

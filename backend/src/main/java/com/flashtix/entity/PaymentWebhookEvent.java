@@ -29,6 +29,24 @@ public class PaymentWebhookEvent {
     @Column(name = "payload_sha256", nullable = false)
     private String payloadSha256;
 
+    @Column(name = "payload_json", columnDefinition = "TEXT")
+    private String payloadJson;
+
+    @Column(name = "provider_order_id", length = 160)
+    private String providerOrderId;
+
+    @Column(name = "provider_payment_id", length = 160)
+    private String providerPaymentId;
+
+    @Column(name = "attempt_count", nullable = false)
+    private int attemptCount;
+
+    @Column(name = "next_attempt_at", nullable = false)
+    private Instant nextAttemptAt;
+
+    @Column(name = "last_error", columnDefinition = "TEXT")
+    private String lastError;
+
     @Column(name = "processing_status", nullable = false)
     private String processingStatus;
 
@@ -37,6 +55,9 @@ public class PaymentWebhookEvent {
 
     @Column(name = "processed_at")
     private Instant processedAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
     protected PaymentWebhookEvent() {
     }
@@ -61,6 +82,30 @@ public class PaymentWebhookEvent {
         return payloadSha256;
     }
 
+    public String getPayloadJson() {
+        return payloadJson;
+    }
+
+    public String getProviderOrderId() {
+        return providerOrderId;
+    }
+
+    public String getProviderPaymentId() {
+        return providerPaymentId;
+    }
+
+    public int getAttemptCount() {
+        return attemptCount;
+    }
+
+    public Instant getNextAttemptAt() {
+        return nextAttemptAt;
+    }
+
+    public String getLastError() {
+        return lastError;
+    }
+
     public String getProcessingStatus() {
         return processingStatus;
     }
@@ -71,5 +116,9 @@ public class PaymentWebhookEvent {
 
     public Instant getProcessedAt() {
         return processedAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 }

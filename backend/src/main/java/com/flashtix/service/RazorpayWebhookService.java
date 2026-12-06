@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// import java.nio.charset.StandardCharsets;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -78,6 +78,8 @@ public class RazorpayWebhookService {
 
         // 4. Parse only after successful verification.
         String eventType;
+        String providerOrderId;
+        String providerPaymentId;
 
         try {
             JsonNode root = jsonMapper.readTree(rawBody);
@@ -97,6 +99,8 @@ public class RazorpayWebhookService {
             }
 
             eventType = eventNode.asText();
+            providerOrderId = extractOrderId(root);
+            providerPaymentId = extractPaymentId(root);
 
         } catch (Exception ex) {
             throw new ResponseStatusException(
@@ -113,8 +117,9 @@ public class RazorpayWebhookService {
                     "Invalid webhook event type");
         }
 
-        // 5. Digest of original verified bytes.
+        // 5. Digest and durable copy of original verified bytes.
         String payloadHash = sha256(rawBody);
+        String payloadJson = new String(rawBody, StandardCharsets.UTF_8);
 
         UUID internalId = UUID.randomUUID();
 
@@ -128,9 +133,12 @@ public class RazorpayWebhookService {
                     provider_event_id,
                     event_type,
                     payload_sha256,
+                    payload_json,
+                    provider_order_id,
+                    provider_payment_id,
                     processing_status
                 )
-                VALUES (?, ?, ?, ?, ?, 'RECEIVED')
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED')
                 ON CONFLICT (
                     provider,
                     provider_event_id
@@ -141,7 +149,10 @@ public class RazorpayWebhookService {
                 PROVIDER,
                 eventId,
                 eventType,
-                payloadHash);
+                payloadHash,
+                payloadJson,
+                providerOrderId,
+                providerPaymentId);
 
         if (inserted == 1) {
             return new WebhookReceipt(true, false);
@@ -166,6 +177,40 @@ public class RazorpayWebhookService {
         }
 
         return new WebhookReceipt(true, true);
+    }
+
+    private static String extractOrderId(JsonNode root) {
+        String fromPayment = textAt(root, "payload", "payment", "entity", "order_id");
+        if (fromPayment != null) {
+            return fromPayment;
+        }
+        return textAt(root, "payload", "order", "entity", "id");
+    }
+
+    private static String extractPaymentId(JsonNode root) {
+        String fromPayment = textAt(root, "payload", "payment", "entity", "id");
+        if (fromPayment != null) {
+            return fromPayment;
+        }
+        return textAt(root, "payload", "refund", "entity", "payment_id");
+    }
+
+    private static String textAt(JsonNode root, String... path) {
+        JsonNode current = root;
+        for (String segment : path) {
+            if (current == null || !current.isObject()) {
+                return null;
+            }
+            current = current.get(segment);
+        }
+        if (current == null || !current.isTextual()) {
+            return null;
+        }
+        String text = current.asText().trim();
+        if (text.isEmpty() || text.length() > 160) {
+            return null;
+        }
+        return text;
     }
 
     private String sha256(byte[] input) {

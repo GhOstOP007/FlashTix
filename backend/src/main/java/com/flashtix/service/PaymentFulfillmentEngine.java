@@ -197,11 +197,6 @@ public class PaymentFulfillmentEngine {
                     "ALREADY_CONFIRMED", true);
         }
 
-        if (!List.of("CREATED", "PENDING")
-                .contains(order.status())) {
-            throw conflict("Payment order is not fulfillable");
-        }
-
         // Read the authoritative deadline while the
         // reservation is locked. Use the DB clock.
         Boolean active = jdbc.queryForObject("""
@@ -214,6 +209,13 @@ public class PaymentFulfillmentEngine {
                 """,
                 Boolean.class,
                 reservationId);
+
+        boolean canFulfillOrderStatus = List.of("CREATED", "PENDING")
+                .contains(order.status());
+
+        if (!canFulfillOrderStatus && Boolean.TRUE.equals(active)) {
+            throw conflict("Payment order is not fulfillable");
+        }
 
         if (!Boolean.TRUE.equals(active)) {
 

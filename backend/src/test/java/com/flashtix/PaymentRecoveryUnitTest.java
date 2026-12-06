@@ -1,5 +1,6 @@
 package com.flashtix;
 
+import com.flashtix.service.EmailOutboxService;
 import com.flashtix.service.PaymentFulfillmentEngine;
 import com.flashtix.service.PaymentReconciliationRules.Decision;
 import com.flashtix.service.PaymentRecoveryJob;
@@ -145,7 +146,7 @@ class PaymentRecoveryUnitTest {
                         orderId, reservationId, "CONFIRMED", "SUCCEEDED", "CONFIRMED", false));
 
         RazorpayWebhookProcessor processor = new RazorpayWebhookProcessor(
-                jdbc, noOpTxManager(), mapper, client, fulfillment, 5);
+                jdbc, noOpTxManager(), mapper, client, fulfillment, mock(EmailOutboxService.class), 5);
 
         var summary = processor.processPendingBatch();
 
@@ -211,7 +212,7 @@ class PaymentRecoveryUnitTest {
                 .thenThrow(new IllegalStateException("Razorpay lookup failed: HTTP 503"));
 
         RazorpayWebhookProcessor processor = new RazorpayWebhookProcessor(
-                jdbc, noOpTxManager(), mapper, client, fulfillment, 2);
+                jdbc, noOpTxManager(), mapper, client, fulfillment, mock(EmailOutboxService.class), 2);
 
         var first = processor.processPendingBatch();
         assertEquals(0, first.processed());
@@ -263,7 +264,7 @@ class PaymentRecoveryUnitTest {
                 });
 
         RazorpayWebhookProcessor processor = new RazorpayWebhookProcessor(
-                jdbc, noOpTxManager(), mapper, client, fulfillment, 5);
+                jdbc, noOpTxManager(), mapper, client, fulfillment, mock(EmailOutboxService.class), 5);
 
         var summary = processor.processPendingBatch();
 
@@ -328,7 +329,7 @@ class PaymentRecoveryUnitTest {
                         "Refunded payments require investigation"));
 
         RazorpayWebhookProcessor processor = new RazorpayWebhookProcessor(
-                jdbc, noOpTxManager(), mapper, client, fulfillment, 5);
+                jdbc, noOpTxManager(), mapper, client, fulfillment, mock(EmailOutboxService.class), 5);
 
         var summary = processor.processPendingBatch();
 

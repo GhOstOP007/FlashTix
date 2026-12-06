@@ -33,6 +33,7 @@ public class RazorpayWebhookProcessor {
     private final JsonMapper jsonMapper;
     private final RazorpayReconciliationClient reconciliationClient;
     private final RazorpayVerifiedFulfillmentService fulfillmentService;
+    private final EmailOutboxService emailOutboxService;
     private final int maxAttempts;
 
     public record ProcessingSummary(
@@ -54,7 +55,8 @@ public class RazorpayWebhookProcessor {
 
     private record OrderOwner(
             UUID orderId,
-            UUID userId) {
+            UUID userId,
+            UUID reservationId) {
     }
 
     private static final class NonRetryableWebhookException extends RuntimeException {
@@ -69,6 +71,7 @@ public class RazorpayWebhookProcessor {
             JsonMapper jsonMapper,
             RazorpayReconciliationClient reconciliationClient,
             RazorpayVerifiedFulfillmentService fulfillmentService,
+            EmailOutboxService emailOutboxService,
             @Value("${flashtix.razorpay.webhook-max-attempts:5}") int maxAttempts) {
 
         this.jdbc = jdbc;
@@ -76,6 +79,7 @@ public class RazorpayWebhookProcessor {
         this.jsonMapper = jsonMapper;
         this.reconciliationClient = reconciliationClient;
         this.fulfillmentService = fulfillmentService;
+        this.emailOutboxService = emailOutboxService;
         this.maxAttempts = Math.max(1, maxAttempts);
     }
 
@@ -223,6 +227,11 @@ public class RazorpayWebhookProcessor {
                 """,
                 owner.orderId(),
                 owner.userId());
+
+        emailOutboxService.enqueuePaymentPending(
+                owner.userId(),
+                owner.reservationId(),
+                owner.orderId());
     }
 
     private void handleFailedEvent(ClaimedEvent event, JsonNode root) {
@@ -255,6 +264,13 @@ public class RazorpayWebhookProcessor {
                 owner.orderId(),
                 providerPaymentId,
                 errorCode);
+
+        emailOutboxService.enqueuePaymentFailure(
+                owner.userId(),
+                owner.reservationId(),
+                owner.orderId(),
+                providerPaymentId,
+                errorCode);
     }
 
     private void handleRefundEvent(ClaimedEvent event, JsonNode root, boolean processed) {
@@ -274,6 +290,8 @@ public class RazorpayWebhookProcessor {
                     """,
                     PROVIDER,
                     providerPaymentId);
+
+            emailOutboxService.enqueueRefundCompletedByPaymentId(providerPaymentId);
         } else {
             jdbc.update("""
                     UPDATE payment_compensation_cases
@@ -333,14 +351,15 @@ public class RazorpayWebhookProcessor {
 
     private List<OrderOwner> findByProviderOrderId(String providerOrderId) {
         return jdbc.query("""
-                SELECT id, user_id
+                SELECT id, user_id, reservation_id
                 FROM payment_orders
                 WHERE provider = ?
                   AND provider_order_id = ?
                 """,
                 (rs, n) -> new OrderOwner(
                         rs.getObject("id", UUID.class),
-                        rs.getObject("user_id", UUID.class)),
+                        rs.getObject("user_id", UUID.class),
+                        rs.getObject("reservation_id", UUID.class)),
                 PROVIDER,
                 providerOrderId);
     }

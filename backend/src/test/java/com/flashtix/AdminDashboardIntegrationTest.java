@@ -36,7 +36,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "flashtix.jwt.secret-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+                "flashtix.jwt.secret-base64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+                "flashtix.admin.bootstrap-email=master-test@flashtix.local",
+                "flashtix.admin.bootstrap-password=MasterTestPass123!"
         })
 @Testcontainers
 class AdminDashboardIntegrationTest {
@@ -56,6 +58,12 @@ class AdminDashboardIntegrationTest {
 
     @Autowired
     private AdminDashboardService adminService;
+
+    @Autowired
+    private AdminUserService adminUserService;
+
+    @Autowired
+    private AuthService authService;
 
     @Autowired
     private EventService eventService;
@@ -315,5 +323,54 @@ class AdminDashboardIntegrationTest {
         assertEquals(2, perf.confirmedTickets());
         assertEquals(0, new BigDecimal("800.00").compareTo(perf.revenueCollectedInr()));
         assertEquals(1, perf.pendingPaymentsCount());
+    }
+
+    @Test
+    void masterAdminBootstrapAndUserRoleManagementWorkSafely() throws Exception {
+        // 1. Bootstrapped master admin can log in with configured credentials and has ADMIN role.
+        AuthResponse masterAuth = authService.login(
+                new LoginRequest("master-test@flashtix.local", "MasterTestPass123!"));
+        assertEquals("ADMIN", masterAuth.role());
+        UUID masterId = masterAuth.userId();
+
+        // 2. Non-admin cannot access /api/admin/users.
+        UUID regularUser = createUser("USER", true);
+        assertEquals(403, getAdminEndpoint(mintJwt(regularUser, "USER"), "/api/admin/users").statusCode());
+        assertEquals(200, getAdminEndpoint(masterAuth.accessToken(), "/api/admin/users").statusCode());
+
+        // 3. Master admin creates a STAFF user with a venue assignment.
+        VenueResponse venue = adminService.createVenue(masterId, new CreateVenueRequest(
+                "Staff Gate Venue", "Delhi", "Gate 1", 1, 2));
+
+        var createdStaff = adminUserService.createUser(masterId, new AdminCreateUserRequest(
+                "Gate Staff One", "staff-one-" + UUID.randomUUID() + "@flashtix.test",
+                "StaffPass123!", "STAFF", true, venue.id(), null));
+
+        assertEquals("STAFF", createdStaff.role());
+        assertEquals(1, createdStaff.staffAssignments().size());
+        assertEquals(venue.id(), createdStaff.staffAssignments().get(0).venueId());
+
+        // 4. Master admin promotes STAFF -> ADMIN, then demotes -> USER (cleans up venue assignments).
+        var promoted = adminUserService.updateUserRole(masterId, createdStaff.userId(),
+                new AdminUpdateUserRoleRequest("ADMIN", true, null, null));
+        assertEquals("ADMIN", promoted.role());
+
+        var demoted = adminUserService.updateUserRole(masterId, createdStaff.userId(),
+                new AdminUpdateUserRoleRequest("USER", true, null, null));
+        assertEquals("USER", demoted.role());
+        assertTrue(demoted.staffAssignments().isEmpty());
+
+        // 5. Self-demotion and self-disabling are blocked with 409 Conflict.
+        ResponseStatusException selfDemote = assertThrows(
+                ResponseStatusException.class,
+                () -> adminUserService.updateUserRole(masterId, masterId,
+                        new AdminUpdateUserRoleRequest("USER", true, null, null)));
+        assertEquals(HttpStatus.CONFLICT, selfDemote.getStatusCode());
+
+        ResponseStatusException selfDisable = assertThrows(
+                ResponseStatusException.class,
+                () -> adminUserService.updateUserRole(masterId, masterId,
+                        new AdminUpdateUserRoleRequest("ADMIN", false, null, null)));
+        assertEquals(HttpStatus.CONFLICT, selfDisable.getStatusCode());
     }
 }

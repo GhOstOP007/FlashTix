@@ -63,5 +63,50 @@
     "name": "flashtix.tickets.qr-secret-base64",
     "type": "java.lang.String",
     "description": "Base64-encoded 256-bit secret key used to sign opaque ticket QR payloads"
+  },
+  {
+    "name": "flashtix.mail.enabled",
+    "type": "java.lang.Boolean",
+    "description": "Enable SMTP email sending (when false, logs simulated deliveries)"
+  },
+  {
+    "name": "flashtix.mail.from",
+    "type": "java.lang.String",
+    "description": "Sender email address for FlashTix notifications"
+  },
+  {
+    "name": "flashtix.mail.base-url",
+    "type": "java.lang.String",
+    "description": "Public application base URL used in ticket links inside emails"
+  },
+  {
+    "name": "flashtix.mail.outbox-job-enabled",
+    "type": "java.lang.Boolean",
+    "description": "Enable scheduled background email outbox processing"
+  },
+  {
+    "name": "flashtix.mail.outbox-delay-ms",
+    "type": "java.lang.Long",
+    "description": "Delay in milliseconds between scheduled email outbox runs"
+  },
+  {
+    "name": "flashtix.mail.max-attempts",
+    "type": "java.lang.Integer",
+    "description": "Maximum email delivery attempts before marking FAILED"
+  },
+  {
+    "name": "flashtix.admin.bootstrap-email",
+    "type": "java.lang.String",
+    "description": "Optional email for bootstrapping an initial master ADMIN user on startup"
+  },
+  {
+    "name": "flashtix.admin.bootstrap-password",
+    "type": "java.lang.String",
+    "description": "Optional password for bootstrapping an initial master ADMIN user on startup"
+  },
+  {
+    "name": "flashtix.admin.bootstrap-name",
+    "type": "java.lang.String",
+    "description": "Display name for the bootstrapped master ADMIN user"
   }
 ]}

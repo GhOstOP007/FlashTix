@@ -22,13 +22,16 @@ public class MockPaymentService {
 
     private final JdbcTemplate jdbc;
     private final TicketService ticketService;
+    private final EmailOutboxService emailOutboxService;
 
     public MockPaymentService(
             JdbcTemplate jdbc,
-            TicketService ticketService) {
+            TicketService ticketService,
+            EmailOutboxService emailOutboxService) {
 
         this.jdbc = jdbc;
         this.ticketService = ticketService;
+        this.emailOutboxService = emailOutboxService;
     }
 
     private record ReservationRow(
@@ -279,6 +282,13 @@ public class MockPaymentService {
                     orderId,
                     PROVIDER);
 
+            emailOutboxService.enqueuePaymentFailure(
+                    userId,
+                    reservationId,
+                    orderId,
+                    attemptId.toString(),
+                    "MOCK_FAILURE");
+
             return getOrderInternal(orderId);
         }
 
@@ -369,6 +379,16 @@ public class MockPaymentService {
                 PROVIDER);
 
         ticketService.issueTicketsForConfirmedReservation(reservationId);
+
+        long amountPaise = reservation.totalPrice().movePointRight(2).longValueExact();
+        emailOutboxService.enqueuePaymentSuccess(
+                userId,
+                reservationId,
+                orderId,
+                amountPaise);
+        emailOutboxService.enqueueBookingConfirmation(
+                userId,
+                reservationId);
 
         return getOrderInternal(orderId);
     }

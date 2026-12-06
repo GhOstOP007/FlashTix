@@ -197,6 +197,7 @@ npm run build
 | `POST` | `/api/admin/tickets/validate` | Validate and check in a ticket (`STAFF` / `ADMIN`) |
 | `GET` / `POST` / `PUT` / `DELETE` | `/api/admin/events`, `/api/admin/shows`, `/api/admin/venues` | Admin catalog & scheduling (`ADMIN`) |
 | `GET` | `/api/admin/bookings`, `/api/admin/reports/revenue` | Admin bookings & revenue reporting (`ADMIN`) |
+| `GET` / `POST` / `PUT` | `/api/admin/users`, `/api/admin/users/{id}/role` | Admin user & role management (`ADMIN`) |
 | `POST` | `/api/dev/razorpay/orders` | Create Test Mode order |
 | `POST` | `/api/dev/razorpay/orders/{id}/verify-checkout` | Verify Checkout and attempt fulfilment |
 | `GET` | `/api/dev/razorpay/orders/{id}/reconcile` | Reconcile payment |
@@ -215,7 +216,7 @@ npm run build
 - [x] Unique QR-code tickets and e-ticket download
 - [x] Venue QR check-in and ticket validation
 - [x] Admin dashboard and reporting
-- [ ] Email confirmations
+- [x] Email confirmations
 - [ ] Production hardening, security tests, and deployment
 
 ## 🔒 Security notes

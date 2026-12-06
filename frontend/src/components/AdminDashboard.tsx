@@ -10,13 +10,33 @@ import {
   ShieldCheck,
   Ticket,
   Trash2,
+  UserPlus,
+  Users,
   X,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 import "./AdminDashboard.css";
 
-type AdminTab = "revenue" | "events" | "shows" | "bookings";
+type AdminTab = "revenue" | "events" | "shows" | "bookings" | "users";
+
+interface StaffAssignment {
+  assignmentId: string;
+  venueId: number;
+  venueName: string;
+  eventId: number | null;
+  eventTitle: string | null;
+}
+
+interface AdminUserItem {
+  userId: string;
+  fullName: string;
+  email: string;
+  role: string;
+  enabled: boolean;
+  createdAt: string;
+  staffAssignments: StaffAssignment[];
+}
 
 interface AdminEvent {
   id: number;
@@ -152,26 +172,35 @@ async function readApiError(response: Response): Promise<string> {
 async function fetchDashboardSnapshot(accessToken: string) {
   const headers = { Authorization: `Bearer ${accessToken}` };
 
-  const [revRes, evRes, venRes, showRes] = await Promise.all([
+  const [revRes, evRes, venRes, showRes, userRes] = await Promise.all([
     fetch("/api/admin/reports/revenue", { headers }),
     fetch("/api/admin/events", { headers }),
     fetch("/api/admin/venues", { headers }),
     fetch("/api/admin/shows", { headers }),
+    fetch("/api/admin/users", { headers }),
   ]);
 
   if (!revRes.ok) throw new Error(await readApiError(revRes));
   if (!evRes.ok) throw new Error(await readApiError(evRes));
   if (!venRes.ok) throw new Error(await readApiError(venRes));
   if (!showRes.ok) throw new Error(await readApiError(showRes));
+  if (!userRes.ok) throw new Error(await readApiError(userRes));
 
-  const [report, events, venues, shows] = (await Promise.all([
+  const [report, events, venues, shows, adminUsers] = (await Promise.all([
     revRes.json(),
     evRes.json(),
     venRes.json(),
     showRes.json(),
-  ])) as [RevenueReport, AdminEvent[], AdminVenue[], AdminShow[]];
+    userRes.json(),
+  ])) as [
+    RevenueReport,
+    AdminEvent[],
+    AdminVenue[],
+    AdminShow[],
+    AdminUserItem[],
+  ];
 
-  return { report, events, venues, shows };
+  return { report, events, venues, shows, adminUsers };
 }
 
 async function fetchAdminBookings(
@@ -212,6 +241,18 @@ export default function AdminDashboard({
   const [venues, setVenues] = useState<AdminVenue[]>([]);
   const [shows, setShows] = useState<AdminShow[]>([]);
   const [bookings, setBookings] = useState<AdminBooking[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+
+  // User creation & role state
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState("USER");
+  const [newUserVenueId, setNewUserVenueId] = useState("");
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserRole, setEditUserRole] = useState("USER");
+  const [editUserEnabled, setEditUserEnabled] = useState(true);
+  const [editUserVenueId, setEditUserVenueId] = useState("");
 
   // Event form state
   const [editingEventId, setEditingEventId] = useState<number | null>(null);
@@ -265,6 +306,7 @@ export default function AdminDashboard({
         setEvents(snap.events);
         setVenues(snap.venues);
         setShows(snap.shows);
+        setAdminUsers(snap.adminUsers);
         setBookings(initialBookings);
         if (snap.events.length > 0) {
           setShowEventId(String(snap.events[0].id));
@@ -312,6 +354,7 @@ export default function AdminDashboard({
       setEvents(snap.events);
       setVenues(snap.venues);
       setShows(snap.shows);
+      setAdminUsers(snap.adminUsers);
       setBookings(nextBookings);
     } catch (err) {
       setError(
@@ -575,6 +618,113 @@ export default function AdminDashboard({
     }
   }
 
+  async function submitCreateUser(e: FormEvent) {
+    e.preventDefault();
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          fullName: newUserName,
+          email: newUserEmail,
+          password: newUserPassword,
+          role: newUserRole,
+          enabled: true,
+          venueId:
+            newUserRole === "STAFF" && newUserVenueId
+              ? Number(newUserVenueId)
+              : null,
+          eventId: null,
+        }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setNewUserName("");
+      setNewUserEmail("");
+      setNewUserPassword("");
+      setNewUserRole("USER");
+      setNewUserVenueId("");
+      setNotice("User account created.");
+      await reloadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create user.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEditUser(target: AdminUserItem) {
+    setEditingUserId(target.userId);
+    setEditUserRole(target.role);
+    setEditUserEnabled(target.enabled);
+    setEditUserVenueId("");
+  }
+
+  async function saveUserRole(targetUserId: string) {
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const res = await fetch(`/api/admin/users/${targetUserId}/role`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          role: editUserRole,
+          enabled: editUserEnabled,
+          venueId:
+            editUserRole === "STAFF" && editUserVenueId
+              ? Number(editUserVenueId)
+              : null,
+          eventId: null,
+        }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setEditingUserId(null);
+      setNotice("User role updated.");
+      await reloadAll();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update user role.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeStaffAssignment(assignmentId: string) {
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/users/assignments/${assignmentId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      await reloadAll();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not remove venue assignment.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="admin-backdrop" onClick={onClose}>
       <section
@@ -640,6 +790,13 @@ export default function AdminDashboard({
             onClick={() => setTab("bookings")}
           >
             <Search size={16} /> Bookings ({bookings.length})
+          </button>
+          <button
+            type="button"
+            className={tab === "users" ? "active" : ""}
+            onClick={() => setTab("users")}
+          >
+            <Users size={16} /> Users & Roles ({adminUsers.length})
           </button>
         </nav>
 
@@ -1178,6 +1335,220 @@ export default function AdminDashboard({
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            )}
+
+            {tab === "users" && (
+              <div className="admin-split">
+                <form className="admin-form" onSubmit={submitCreateUser}>
+                  <h3>Create User & Assign Role</h3>
+                  <label>
+                    <span>Full Name</span>
+                    <input
+                      required
+                      value={newUserName}
+                      onChange={(e) => setNewUserName(e.target.value)}
+                      placeholder="Gate Staff / Co-Admin"
+                    />
+                  </label>
+                  <label>
+                    <span>Email</span>
+                    <input
+                      type="email"
+                      required
+                      value={newUserEmail}
+                      onChange={(e) => setNewUserEmail(e.target.value)}
+                      placeholder="staff@flashtix.local"
+                    />
+                  </label>
+                  <label>
+                    <span>Password (min 8 characters)</span>
+                    <input
+                      type="password"
+                      minLength={8}
+                      required
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      placeholder="Strong password"
+                    />
+                  </label>
+                  <label>
+                    <span>Role</span>
+                    <select
+                      value={newUserRole}
+                      onChange={(e) => setNewUserRole(e.target.value)}
+                    >
+                      <option value="USER">USER</option>
+                      <option value="STAFF">STAFF</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                  </label>
+                  {newUserRole === "STAFF" && (
+                    <label>
+                      <span>Assign Venue (for Gate Scanner)</span>
+                      <select
+                        value={newUserVenueId}
+                        onChange={(e) => setNewUserVenueId(e.target.value)}
+                      >
+                        <option value="">Select venue (optional)</option>
+                        {venues.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name} ({v.city})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <button type="submit" disabled={busy}>
+                    <UserPlus size={16} /> Create User
+                  </button>
+                </form>
+
+                <div className="admin-list-panel">
+                  <h3>All Accounts ({adminUsers.length})</h3>
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>User</th>
+                          <th>Role</th>
+                          <th>Status</th>
+                          <th>Venue Access</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {adminUsers.map((u) => {
+                          const isEditing = editingUserId === u.userId;
+                          const isSelf = user?.userId === u.userId;
+                          return (
+                            <tr key={u.userId}>
+                              <td>
+                                <div>
+                                  {u.fullName}
+                                  {isSelf ? " (You)" : ""}
+                                </div>
+                                <small>{u.email}</small>
+                              </td>
+                              <td>
+                                {isEditing ? (
+                                  <select
+                                    value={editUserRole}
+                                    disabled={isSelf}
+                                    onChange={(e) =>
+                                      setEditUserRole(e.target.value)
+                                    }
+                                  >
+                                    <option value="USER">USER</option>
+                                    <option value="STAFF">STAFF</option>
+                                    <option value="ADMIN">ADMIN</option>
+                                  </select>
+                                ) : (
+                                  <span
+                                    className={`role-pill ${u.role.toLowerCase()}`}
+                                  >
+                                    {u.role}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                {isEditing ? (
+                                  <label className="admin-checkbox">
+                                    <input
+                                      type="checkbox"
+                                      disabled={isSelf}
+                                      checked={editUserEnabled}
+                                      onChange={(e) =>
+                                        setEditUserEnabled(e.target.checked)
+                                      }
+                                    />
+                                    <span>Enabled</span>
+                                  </label>
+                                ) : u.enabled ? (
+                                  "Active"
+                                ) : (
+                                  "Disabled"
+                                )}
+                              </td>
+                              <td>
+                                {isEditing && editUserRole === "STAFF" && (
+                                  <select
+                                    value={editUserVenueId}
+                                    onChange={(e) =>
+                                      setEditUserVenueId(e.target.value)
+                                    }
+                                  >
+                                    <option value="">+ Add venue</option>
+                                    {venues.map((v) => (
+                                      <option key={v.id} value={v.id}>
+                                        {v.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                                {u.staffAssignments.length > 0 && (
+                                  <div className="admin-assignment-chips">
+                                    {u.staffAssignments.map((a) => (
+                                      <span
+                                        className="assignment-chip"
+                                        key={a.assignmentId}
+                                      >
+                                        {a.venueName}
+                                        <button
+                                          type="button"
+                                          aria-label={`Remove ${a.venueName}`}
+                                          onClick={() =>
+                                            void removeStaffAssignment(
+                                              a.assignmentId,
+                                            )
+                                          }
+                                        >
+                                          ×
+                                        </button>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {u.role === "ADMIN" && (
+                                  <small>All venues</small>
+                                )}
+                              </td>
+                              <td>
+                                {isEditing ? (
+                                  <div className="admin-inline-btns">
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void saveUserRole(u.userId)
+                                      }
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      onClick={() => setEditingUserId(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditUser(u)}
+                                  >
+                                    Edit Role
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}

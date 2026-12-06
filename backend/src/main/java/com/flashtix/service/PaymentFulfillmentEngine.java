@@ -15,13 +15,16 @@ public class PaymentFulfillmentEngine {
 
     private final JdbcTemplate jdbc;
     private final TicketService ticketService;
+    private final EmailOutboxService emailOutboxService;
 
     public PaymentFulfillmentEngine(
             JdbcTemplate jdbc,
-            TicketService ticketService) {
+            TicketService ticketService,
+            EmailOutboxService emailOutboxService) {
 
         this.jdbc = jdbc;
         this.ticketService = ticketService;
+        this.emailOutboxService = emailOutboxService;
     }
 
     public record VerifiedCapture(
@@ -273,6 +276,12 @@ public class PaymentFulfillmentEngine {
                         "Conflicting compensation case");
             }
 
+            emailOutboxService.enqueueRefundInitiated(
+                    userId,
+                    reservationId,
+                    evidence.paymentId(),
+                    reason);
+
             return new FulfillmentResult(
                     orderId, reservationId,
                     reservationStatus, "PENDING",
@@ -347,6 +356,16 @@ public class PaymentFulfillmentEngine {
         }
 
         ticketService.issueTicketsForConfirmedReservation(reservationId);
+
+        emailOutboxService.enqueuePaymentSuccess(
+                userId,
+                reservationId,
+                orderId,
+                evidence.amountPaise());
+
+        emailOutboxService.enqueueBookingConfirmation(
+                userId,
+                reservationId);
 
         return new FulfillmentResult(
                 orderId, reservationId,

@@ -20,13 +20,16 @@ public class AuthenticatedReservationService {
 
     private final ReservationService reservationService;
     private final JdbcTemplate jdbc;
+    private final EmailOutboxService emailOutboxService;
 
     public AuthenticatedReservationService(
             ReservationService reservationService,
-            JdbcTemplate jdbc) {
+            JdbcTemplate jdbc,
+            EmailOutboxService emailOutboxService) {
 
         this.reservationService = reservationService;
         this.jdbc = jdbc;
+        this.emailOutboxService = emailOutboxService;
     }
 
     // -------------------------------------------
@@ -110,6 +113,11 @@ public class AuthenticatedReservationService {
             );
         }
 
+        emailOutboxService.enqueueReservationCreated(
+            userId,
+            response.reservationId()
+        );
+
         return response;
     }
 
@@ -173,10 +181,17 @@ public class AuthenticatedReservationService {
 
         verifyOwnership(userId, reservationId);
 
-        return reservationService.cancelReservation(
+        ReservationResponse cancelled = reservationService.cancelReservation(
             reservationId,
             new CancelReservationRequest(userId)
         );
+
+        emailOutboxService.enqueueReservationCancelled(
+            userId,
+            reservationId
+        );
+
+        return cancelled;
     }
 
     // -------------------------------------------

@@ -124,6 +124,12 @@
 			<version>3.5.3</version>
 		</dependency>
 
+		<!-- Email delivery (SMTP) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+
 
 	</dependencies>
 

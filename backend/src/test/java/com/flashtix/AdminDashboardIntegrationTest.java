@@ -372,5 +372,17 @@ class AdminDashboardIntegrationTest {
                 () -> adminUserService.updateUserRole(masterId, masterId,
                         new AdminUpdateUserRoleRequest("ADMIN", false, null, null)));
         assertEquals(HttpStatus.CONFLICT, selfDisable.getStatusCode());
+
+        // 6. Admin updates a user's password: old password fails, new password succeeds.
+        adminUserService.updateUserPassword(masterId, createdStaff.userId(), "UpdatedStaffPass#99");
+
+        ResponseStatusException oldPassErr = assertThrows(
+                ResponseStatusException.class,
+                () -> authService.login(new LoginRequest(createdStaff.email(), "StaffPass123!")));
+        assertEquals(HttpStatus.UNAUTHORIZED, oldPassErr.getStatusCode());
+
+        AuthResponse newPassAuth = authService.login(
+                new LoginRequest(createdStaff.email(), "UpdatedStaffPass#99"));
+        assertEquals(createdStaff.userId(), newPassAuth.userId());
     }
 }

@@ -2,8 +2,10 @@
 package com.flashtix.controller;
 
 import com.flashtix.dto.AuthResponse;
+import com.flashtix.dto.ForgotPasswordRequest;
 import com.flashtix.dto.LoginRequest;
 import com.flashtix.dto.RegisterRequest;
+import com.flashtix.dto.ResetPasswordRequest;
 import com.flashtix.entity.User;
 import com.flashtix.service.AuthService;
 
@@ -39,6 +41,26 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request) {
 
         return authService.login(request);
+    }
+
+    @PostMapping("/forgot-password")
+    public MessageResponse forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+
+        authService.requestPasswordReset(request.email());
+        return new MessageResponse(
+                "If an account exists for that email, a password reset link has been sent.");
+    }
+
+    @PostMapping("/reset-password")
+    public MessageResponse resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+
+        authService.resetPassword(request.token(), request.newPassword());
+        return new MessageResponse("Password has been reset successfully.");
+    }
+
+    public record MessageResponse(String message) {
     }
 
     @GetMapping("/me")

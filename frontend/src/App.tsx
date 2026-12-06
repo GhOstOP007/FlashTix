@@ -72,6 +72,16 @@ function formatTime(value: string): string {
   }).format(new Date(value));
 }
 
+function readResetTokenFromUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("resetToken")?.trim() ?? "";
+    return token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
 // =============================================
 // MAIN APP
 // =============================================
@@ -83,7 +93,13 @@ function App() {
 
   const { user, isAuthenticated, logout } = useAuth();
 
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [initialResetToken, setInitialResetToken] = useState<string | null>(
+    () => readResetTokenFromUrl(),
+  );
+
+  const [authModalOpen, setAuthModalOpen] = useState(
+    () => readResetTokenFromUrl() !== null,
+  );
 
   const [myBookingsOpen, setMyBookingsOpen] = useState(false);
 
@@ -196,12 +212,22 @@ function App() {
   }
 
   function openLogin() {
+    setInitialResetToken(null);
     setAuthModalOpen(true);
   }
 
   function closeLogin() {
     setAuthModalOpen(false);
+    setInitialResetToken(null);
   }
+
+  useEffect(() => {
+    if (readResetTokenFromUrl()) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("resetToken");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, []);
 
   function handleLogout() {
     setMyBookingsOpen(false);
@@ -595,7 +621,13 @@ function App() {
       {/* AUTH MODAL */}
       {/* ===================================== */}
 
-      {authModalOpen && <AuthModal onClose={closeLogin} />}
+      {authModalOpen && (
+        <AuthModal
+          key={initialResetToken ?? "auth"}
+          initialResetToken={initialResetToken}
+          onClose={closeLogin}
+        />
+      )}
 
       {/* ===================================== */}
       {/* MY BOOKINGS MODAL */}

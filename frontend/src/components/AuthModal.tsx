@@ -1,31 +1,65 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, LockKeyhole, Mail, UserRound, X } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  LockKeyhole,
+  Mail,
+  UserRound,
+  X,
+} from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 import "./AuthModal.css";
 
 interface AuthModalProps {
+  initialResetToken?: string | null;
   onClose: () => void;
 }
 
-type AuthMode = "login" | "register";
+type AuthMode = "login" | "register" | "forgot" | "reset";
 
-export default function AuthModal({ onClose }: AuthModalProps) {
+async function readAuthError(response: Response): Promise<string> {
+  try {
+    const body = await response.json();
+    if (typeof body.detail === "string") {
+      return body.detail;
+    }
+    if (typeof body.message === "string") {
+      return body.message;
+    }
+  } catch {
+    // Keep fallback status text.
+  }
+  return `Request failed (HTTP ${response.status})`;
+}
+
+export default function AuthModal({
+  initialResetToken = null,
+  onClose,
+}: AuthModalProps) {
   const { login, register } = useAuth();
 
-  const [mode, setMode] = useState<AuthMode>("login");
+  const [mode, setMode] = useState<AuthMode>(
+    initialResetToken ? "reset" : "login",
+  );
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetToken, setResetToken] = useState(initialResetToken ?? "");
 
   const [showPassword, setShowPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  function switchMode(nextMode: AuthMode) {
+  function switchMode(nextMode: AuthMode, keepNotice = false) {
     setMode(nextMode);
     setError(null);
+    if (!keepNotice) {
+      setNotice(null);
+    }
     setPassword("");
     setShowPassword(false);
   }
@@ -36,6 +70,7 @@ export default function AuthModal({ onClose }: AuthModalProps) {
     if (loading) return;
 
     setError(null);
+    setNotice(null);
 
     if (mode === "register") {
       if (fullName.trim().length === 0) {
@@ -43,13 +78,19 @@ export default function AuthModal({ onClose }: AuthModalProps) {
         return;
       }
 
-      if (password.length < 8) {
-        setError("Password must be at least 8 characters.");
+      if (password.length < 8 || password.length > 72) {
+        setError("Password must be between 8 and 72 characters.");
         return;
       }
+    }
 
-      if (password.length > 72) {
-        setError("Password must not exceed 72 characters.");
+    if (mode === "reset") {
+      if (!resetToken.trim()) {
+        setError("Please enter your password reset token.");
+        return;
+      }
+      if (password.length < 8 || password.length > 72) {
+        setError("New password must be between 8 and 72 characters.");
         return;
       }
     }
@@ -59,17 +100,64 @@ export default function AuthModal({ onClose }: AuthModalProps) {
     try {
       if (mode === "login") {
         await login(email.trim(), password);
-      } else {
+        onClose();
+      } else if (mode === "register") {
         await register(fullName.trim(), email.trim(), password);
+        onClose();
+      } else if (mode === "forgot") {
+        const res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        if (!res.ok) {
+          throw new Error(await readAuthError(res));
+        }
+        const data = (await res.json()) as { message?: string };
+        setNotice(
+          data.message ??
+            "If an account exists for that email, a password reset link has been sent.",
+        );
+      } else {
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token: resetToken.trim(),
+            newPassword: password,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error(await readAuthError(res));
+        }
+        setResetToken("");
+        setNotice("Password reset successfully. Sign in with your new password.");
+        switchMode("login", true);
       }
-
-      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
     } finally {
       setLoading(false);
     }
   }
+
+  const heading =
+    mode === "login"
+      ? "Welcome back"
+      : mode === "register"
+        ? "Create your account"
+        : mode === "forgot"
+          ? "Forgot password?"
+          : "Set a new password";
+
+  const subtitle =
+    mode === "login"
+      ? "Sign in to reserve your next experience."
+      : mode === "register"
+        ? "Join FlashTix and start discovering events."
+        : mode === "forgot"
+          ? "Enter your email to receive a password reset link."
+          : "Paste your reset token and choose a new password.";
 
   return (
     <div
@@ -99,39 +187,41 @@ export default function AuthModal({ onClose }: AuthModalProps) {
           <LockKeyhole size={25} />
         </div>
 
-        <h2 id="auth-modal-title">
-          {mode === "login" ? "Welcome back" : "Create your account"}
-        </h2>
+        <h2 id="auth-modal-title">{heading}</h2>
 
-        <p className="auth-subtitle">
-          {mode === "login"
-            ? "Sign in to reserve your next experience."
-            : "Join FlashTix and start discovering events."}
-        </p>
+        <p className="auth-subtitle">{subtitle}</p>
 
-        <div className="auth-tabs">
-          <button
-            type="button"
-            className={mode === "login" ? "active" : ""}
-            onClick={() => switchMode("login")}
-            disabled={loading}
-          >
-            Sign In
-          </button>
+        {(mode === "login" || mode === "register") && (
+          <div className="auth-tabs">
+            <button
+              type="button"
+              className={mode === "login" ? "active" : ""}
+              onClick={() => switchMode("login")}
+              disabled={loading}
+            >
+              Sign In
+            </button>
 
-          <button
-            type="button"
-            className={mode === "register" ? "active" : ""}
-            onClick={() => switchMode("register")}
-            disabled={loading}
-          >
-            Register
-          </button>
-        </div>
+            <button
+              type="button"
+              className={mode === "register" ? "active" : ""}
+              onClick={() => switchMode("register")}
+              disabled={loading}
+            >
+              Register
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="auth-error" role="alert">
             {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="auth-notice" role="status">
+            {notice}
           </div>
         )}
 
@@ -156,76 +246,158 @@ export default function AuthModal({ onClose }: AuthModalProps) {
             </label>
           )}
 
-          <label className="auth-field">
-            <span>Email Address</span>
+          {(mode === "login" || mode === "register" || mode === "forgot") && (
+            <label className="auth-field">
+              <span>Email Address</span>
 
-            <div className="auth-input-wrap">
-              <Mail size={18} />
+              <div className="auth-input-wrap">
+                <Mail size={18} />
 
-              <input
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                maxLength={255}
-              />
-            </div>
-          </label>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  maxLength={255}
+                />
+              </div>
+            </label>
+          )}
 
-          <label className="auth-field">
-            <span>Password</span>
+          {mode === "reset" && (
+            <label className="auth-field">
+              <span>Reset Token</span>
 
-            <div className="auth-input-wrap">
-              <LockKeyhole size={18} />
+              <div className="auth-input-wrap">
+                <KeyRound size={18} />
 
-              <input
-                type={showPassword ? "text" : "password"}
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-                placeholder="Enter your password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                minLength={mode === "register" ? 8 : undefined}
-                maxLength={mode === "register" ? 72 : undefined}
-                required
-              />
+                <input
+                  type="text"
+                  placeholder="Paste reset token"
+                  value={resetToken}
+                  onChange={(event) => setResetToken(event.target.value)}
+                  required
+                  maxLength={200}
+                />
+              </div>
+            </label>
+          )}
 
+          {(mode === "login" || mode === "register" || mode === "reset") && (
+            <label className="auth-field">
+              <span>{mode === "reset" ? "New Password" : "Password"}</span>
+
+              <div className="auth-input-wrap">
+                <LockKeyhole size={18} />
+
+                <input
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
+                  placeholder={
+                    mode === "reset"
+                      ? "Choose a new password (8+ chars)"
+                      : "Enter your password"
+                  }
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  minLength={
+                    mode === "register" || mode === "reset" ? 8 : undefined
+                  }
+                  maxLength={
+                    mode === "register" || mode === "reset" ? 72 : undefined
+                  }
+                  required
+                />
+
+                <button
+                  type="button"
+                  className="auth-show-password"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((previous) => !previous)}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </label>
+          )}
+
+          {mode === "login" && (
+            <div className="auth-forgot-row">
               <button
                 type="button"
-                className="auth-show-password"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((previous) => !previous)}
+                className="auth-link-button"
+                disabled={loading}
+                onClick={() => switchMode("forgot")}
               >
-                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                Forgot password?
               </button>
             </div>
-          </label>
+          )}
 
           <button type="submit" className="auth-submit" disabled={loading}>
             {loading
               ? "Please wait..."
               : mode === "login"
                 ? "Sign In"
-                : "Create Account"}
+                : mode === "register"
+                  ? "Create Account"
+                  : mode === "forgot"
+                    ? "Send Reset Link"
+                    : "Reset Password"}
           </button>
         </form>
 
-        <p className="auth-footer-text">
-          {mode === "login"
-            ? "Don't have an account?"
-            : "Already have an account?"}
+        {(mode === "forgot" || mode === "reset") && (
+          <div className="auth-footer-text">
+            {mode === "forgot" ? (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => switchMode("reset")}
+              >
+                Already have a reset token?
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => switchMode("forgot")}
+              >
+                Request another link
+              </button>
+            )}
+            <span>·</span>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => switchMode("login")}
+            >
+              Back to Sign In
+            </button>
+          </div>
+        )}
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => switchMode(mode === "login" ? "register" : "login")}
-          >
-            {mode === "login" ? "Register" : "Sign In"}
-          </button>
-        </p>
+        {(mode === "login" || mode === "register") && (
+          <p className="auth-footer-text">
+            {mode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() =>
+                switchMode(mode === "login" ? "register" : "login")
+              }
+            >
+              {mode === "login" ? "Register" : "Sign In"}
+            </button>
+          </p>
+        )}
       </section>
     </div>
   );

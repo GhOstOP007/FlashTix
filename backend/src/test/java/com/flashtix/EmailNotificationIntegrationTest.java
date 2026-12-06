@@ -20,6 +20,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -54,6 +56,9 @@ class EmailNotificationIntegrationTest {
 
     @Autowired
     private EmailOutboxService outboxService;
+
+    @Autowired
+    private AuthService authService;
 
     @Autowired
     private EmailOutboxJob outboxJob;
@@ -288,5 +293,41 @@ class EmailNotificationIntegrationTest {
         assertEquals("FAILED", statusAfterSecond);
         assertNotNull(lastError);
         assertTrue(lastError.contains("SMTP 421"));
+    }
+
+    @Test
+    void forgotAndResetPasswordFlowEnqueuesResetEmailAndIsSingleUse() {
+        reset(emailSender);
+
+        String email = "forgot-" + UUID.randomUUID() + "@flashtix.test";
+        authService.register(new RegisterRequest("Forgot Tester", email, "InitialPass123!"));
+
+        // Unknown email silently does nothing (prevents user enumeration).
+        authService.requestPasswordReset("nonexistent-" + UUID.randomUUID() + "@flashtix.test");
+
+        // Known active email enqueues PASSWORD_RESET.
+        authService.requestPasswordReset(email);
+        outboxJob.runNow();
+
+        ArgumentCaptor<String> subjectCap = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> htmlCap = ArgumentCaptor.forClass(String.class);
+        verify(emailSender, times(1)).send(eq(email), subjectCap.capture(), htmlCap.capture());
+        assertTrue(subjectCap.getValue().contains("Password Reset"));
+
+        Matcher matcher = Pattern.compile("resetToken=([A-Za-z0-9_-]+)").matcher(htmlCap.getValue());
+        assertTrue(matcher.find(), "Reset email must contain resetToken URL parameter");
+        String rawToken = matcher.group(1);
+
+        // Reset password with valid token -> old password rejected, new password succeeds.
+        authService.resetPassword(rawToken, "BrandNewPass#456");
+
+        assertThrows(Exception.class,
+                () -> authService.login(new LoginRequest(email, "InitialPass123!")));
+        AuthResponse ok = authService.login(new LoginRequest(email, "BrandNewPass#456"));
+        assertEquals(email, ok.email());
+
+        // Reusing the same single-use token must fail.
+        assertThrows(Exception.class,
+                () -> authService.resetPassword(rawToken, "AnotherPass#789"));
     }
 }

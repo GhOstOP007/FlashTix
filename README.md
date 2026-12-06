@@ -183,6 +183,7 @@ npm run build
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `POST` | `/api/auth/login` | Authenticate |
+| `POST` | `/api/auth/forgot-password`, `/api/auth/reset-password` | Self-service password reset |
 | `GET` | `/api/auth/me` | Get current user |
 | `GET` | `/api/events` | Browse events |
 | `GET` | `/api/shows?eventId={id}` | List event shows |
@@ -197,7 +198,7 @@ npm run build
 | `POST` | `/api/admin/tickets/validate` | Validate and check in a ticket (`STAFF` / `ADMIN`) |
 | `GET` / `POST` / `PUT` / `DELETE` | `/api/admin/events`, `/api/admin/shows`, `/api/admin/venues` | Admin catalog & scheduling (`ADMIN`) |
 | `GET` | `/api/admin/bookings`, `/api/admin/reports/revenue` | Admin bookings & revenue reporting (`ADMIN`) |
-| `GET` / `POST` / `PUT` | `/api/admin/users`, `/api/admin/users/{id}/role` | Admin user & role management (`ADMIN`) |
+| `GET` / `POST` / `PUT` | `/api/admin/users`, `/api/admin/users/{id}/role`, `/api/admin/users/{id}/password` | Admin user, role & password management (`ADMIN`) |
 | `POST` | `/api/dev/razorpay/orders` | Create Test Mode order |
 | `POST` | `/api/dev/razorpay/orders/{id}/verify-checkout` | Verify Checkout and attempt fulfilment |
 | `GET` | `/api/dev/razorpay/orders/{id}/reconcile` | Reconcile payment |

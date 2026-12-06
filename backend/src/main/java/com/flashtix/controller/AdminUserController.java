@@ -1,6 +1,7 @@
 package com.flashtix.controller;
 
 import com.flashtix.dto.AdminCreateUserRequest;
+import com.flashtix.dto.AdminResetPasswordRequest;
 import com.flashtix.dto.AdminUpdateUserRoleRequest;
 import com.flashtix.service.AdminUserService;
 
@@ -56,6 +57,19 @@ public class AdminUserController {
                 UUID.fromString(jwt.getSubject()),
                 userId,
                 request);
+    }
+
+    @PutMapping("/{userId}/password")
+    public ResponseEntity<Void> updateUserPassword(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID userId,
+            @Valid @RequestBody AdminResetPasswordRequest request) {
+
+        service.updateUserPassword(
+                UUID.fromString(jwt.getSubject()),
+                userId,
+                request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{userId}/assignments")

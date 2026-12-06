@@ -77,7 +77,9 @@ public class SecurityConfig {
                                         auth.requestMatchers(
                                                         HttpMethod.POST,
                                                         "/api/auth/register",
-                                                        "/api/auth/login").permitAll();
+                                                        "/api/auth/login",
+                                                        "/api/auth/forgot-password",
+                                                        "/api/auth/reset-password").permitAll();
 
                                         // ========================================
                                         // 3. PUBLIC EVENT DISCOVERY

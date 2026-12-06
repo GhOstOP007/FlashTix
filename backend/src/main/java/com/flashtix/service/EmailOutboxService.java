@@ -377,6 +377,41 @@ public class EmailOutboxService {
                 html);
     }
 
+    public void enqueuePasswordReset(
+            UUID tokenId,
+            UUID userId,
+            String recipientEmail,
+            String fullName,
+            String rawResetToken) {
+
+        String resetUrl = publicBaseUrl + "/?resetToken=" + rawResetToken;
+        String safeUrl = HtmlUtils.htmlEscape(resetUrl);
+        String safeToken = HtmlUtils.htmlEscape(rawResetToken);
+
+        String subject = "FlashTix Password Reset Request";
+        String html = wrapEmail(
+                "Reset Your Password",
+                """
+                <p>Hi %s,</p>
+                <p>We received a request to reset your FlashTix password. This link expires in 15 minutes.</p>
+                <p><a href="%s" style="display:inline-block;padding:10px 16px;background:#22c55e;color:#052e16;font-weight:700;border-radius:8px;text-decoration:none;">Reset Password</a></p>
+                <p>Or paste this reset token in the FlashTix sign-in dialog:</p>
+                <p><code>%s</code></p>
+                <p>If you did not request a password reset, you can safely ignore this email.</p>
+                """.formatted(
+                        HtmlUtils.htmlEscape(fullName),
+                        safeUrl,
+                        safeToken));
+
+        insertOutbox(
+                "PASSWORD_RESET:" + tokenId,
+                "PASSWORD_RESET",
+                userId,
+                recipientEmail,
+                subject,
+                html);
+    }
+
     public void enqueueReservationCreated(UUID userId, UUID reservationId) {
         ReservationContext ctx = loadReservationContext(userId, reservationId);
         if (ctx == null) {

@@ -253,6 +253,10 @@ export default function AdminDashboard({
   const [editUserRole, setEditUserRole] = useState("USER");
   const [editUserEnabled, setEditUserEnabled] = useState(true);
   const [editUserVenueId, setEditUserVenueId] = useState("");
+  const [resettingPasswordUserId, setResettingPasswordUserId] = useState<
+    string | null
+  >(null);
+  const [newUserPasswordInput, setNewUserPasswordInput] = useState("");
 
   // Event form state
   const [editingEventId, setEditingEventId] = useState<number | null>(null);
@@ -661,10 +665,51 @@ export default function AdminDashboard({
   }
 
   function startEditUser(target: AdminUserItem) {
+    setResettingPasswordUserId(null);
+    setNewUserPasswordInput("");
     setEditingUserId(target.userId);
     setEditUserRole(target.role);
     setEditUserEnabled(target.enabled);
     setEditUserVenueId("");
+  }
+
+  function startResetUserPassword(target: AdminUserItem) {
+    setEditingUserId(null);
+    setResettingPasswordUserId(target.userId);
+    setNewUserPasswordInput("");
+  }
+
+  async function saveUserPassword(targetUserId: string) {
+    if (!accessToken) return;
+    if (newUserPasswordInput.length < 8 || newUserPasswordInput.length > 72) {
+      setError("New password must be between 8 and 72 characters.");
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const res = await fetch(`/api/admin/users/${targetUserId}/password`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ newPassword: newUserPasswordInput }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setResettingPasswordUserId(null);
+      setNewUserPasswordInput("");
+      setNotice("User password updated.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update user password.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveUserRole(targetUserId: string) {
@@ -1534,13 +1579,54 @@ export default function AdminDashboard({
                                       Cancel
                                     </button>
                                   </div>
+                                ) : resettingPasswordUserId === u.userId ? (
+                                  <div className="admin-inline-btns">
+                                    <input
+                                      type="password"
+                                      minLength={8}
+                                      maxLength={72}
+                                      placeholder="New password (8+ chars)"
+                                      value={newUserPasswordInput}
+                                      onChange={(e) =>
+                                        setNewUserPasswordInput(e.target.value)
+                                      }
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void saveUserPassword(u.userId)
+                                      }
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      onClick={() => {
+                                        setResettingPasswordUserId(null);
+                                        setNewUserPasswordInput("");
+                                      }}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => startEditUser(u)}
-                                  >
-                                    Edit Role
-                                  </button>
+                                  <div className="admin-inline-btns">
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditUser(u)}
+                                    >
+                                      Edit Role
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      onClick={() => startResetUserPassword(u)}
+                                    >
+                                      Reset Password
+                                    </button>
+                                  </div>
                                 )}
                               </td>
                             </tr>

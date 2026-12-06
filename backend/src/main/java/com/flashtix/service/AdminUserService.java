@@ -179,6 +179,44 @@ public class AdminUserService {
     }
 
     @Transactional
+    public void updateUserPassword(
+            UUID adminId,
+            UUID targetUserId,
+            String newPassword) {
+
+        verifyActiveAdmin(adminId);
+
+        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 72) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Password must be between 8 and 72 characters");
+        }
+
+        String hash = passwordEncoder.encode(newPassword);
+        int updated = jdbc.update("""
+                UPDATE users
+                SET password_hash = ?,
+                    updated_at = clock_timestamp()
+                WHERE id = ?
+                """,
+                hash,
+                targetUserId);
+
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
+        // Invalidate any pending self-service reset tokens after admin reset.
+        jdbc.update("""
+                UPDATE password_reset_tokens
+                SET used_at = clock_timestamp()
+                WHERE user_id = ?
+                  AND used_at IS NULL
+                """,
+                targetUserId);
+    }
+
+    @Transactional
     public AdminUserView assignStaffVenue(
             UUID adminId,
             UUID targetUserId,

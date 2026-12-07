@@ -2,6 +2,7 @@ package com.flashtix.service;
 
 import com.flashtix.dto.TicketValidationResponse;
 import com.flashtix.dto.ValidateTicketRequest;
+import com.flashtix.messaging.BookingEventPublisher;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,6 +21,7 @@ public class TicketCheckinService {
 
     private final JdbcTemplate jdbc;
     private final TicketQrService qrService;
+    private final BookingEventPublisher eventPublisher;
 
     private record StaffAccount(
             UUID id,
@@ -52,10 +54,12 @@ public class TicketCheckinService {
 
     public TicketCheckinService(
             JdbcTemplate jdbc,
-            TicketQrService qrService) {
+            TicketQrService qrService,
+            BookingEventPublisher eventPublisher) {
 
         this.jdbc = jdbc;
         this.qrService = qrService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -185,6 +189,13 @@ public class TicketCheckinService {
                     HttpStatus.CONFLICT,
                     "Ticket check-in state changed concurrently");
         }
+
+        eventPublisher.publishTicketCheckedIn(
+                staffUserId,
+                ticket.id(),
+                ticket.showId(),
+                ticket.ticketCode(),
+                seatLabel);
 
         return new TicketValidationResponse(
                 "VALID",

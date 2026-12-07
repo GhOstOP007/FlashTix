@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { extractApiError } from "@/lib/apiError";
+
 interface AuthResponse {
   userId: string;
   fullName: string;
@@ -40,24 +42,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-async function readError(response: Response): Promise<string> {
-  try {
-    const data = await response.json();
-
-    if (typeof data.detail === "string") {
-      return data.detail;
-    }
-
-    if (typeof data.message === "string") {
-      return data.message;
-    }
-  } catch {
-    // Fall back to HTTP status.
-  }
-
-  return `Request failed (HTTP ${response.status})`;
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -99,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(await extractApiError(response, "login"));
       }
 
       const data: AuthResponse = await response.json();
@@ -124,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(await extractApiError(response, "register"));
       }
 
       const data: AuthResponse = await response.json();

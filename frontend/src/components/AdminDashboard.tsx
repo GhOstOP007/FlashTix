@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { toast } from "sonner";
 import {
   AlertCircle,
   BarChart3,
@@ -55,6 +56,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import { useAuth } from "../context/AuthContext";
 
 type AdminTab = "revenue" | "events" | "shows" | "bookings" | "users";
@@ -204,21 +206,6 @@ function roleBadgeClasses(role: string) {
   }
 }
 
-async function readApiError(response: Response): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body.detail === "string") {
-      return body.detail;
-    }
-    if (typeof body.message === "string") {
-      return body.message;
-    }
-  } catch {
-    // Keep default HTTP message.
-  }
-  return `Request failed (HTTP ${response.status})`;
-}
-
 async function fetchDashboardSnapshot(accessToken: string) {
   const headers = { Authorization: `Bearer ${accessToken}` };
 
@@ -230,11 +217,11 @@ async function fetchDashboardSnapshot(accessToken: string) {
     fetch("/api/admin/users", { headers }),
   ]);
 
-  if (!revRes.ok) throw new Error(await readApiError(revRes));
-  if (!evRes.ok) throw new Error(await readApiError(evRes));
-  if (!venRes.ok) throw new Error(await readApiError(venRes));
-  if (!showRes.ok) throw new Error(await readApiError(showRes));
-  if (!userRes.ok) throw new Error(await readApiError(userRes));
+  if (!revRes.ok) throw new Error(await extractApiError(revRes, "admin"));
+  if (!evRes.ok) throw new Error(await extractApiError(evRes, "admin"));
+  if (!venRes.ok) throw new Error(await extractApiError(venRes, "admin"));
+  if (!showRes.ok) throw new Error(await extractApiError(showRes, "admin"));
+  if (!userRes.ok) throw new Error(await extractApiError(userRes, "admin"));
 
   const [report, events, venues, shows, adminUsers] = (await Promise.all([
     revRes.json(),
@@ -269,7 +256,7 @@ async function fetchAdminBookings(
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
-    throw new Error(await readApiError(res));
+    throw new Error(await extractApiError(res, "admin"));
   }
   return (await res.json()) as AdminBooking[];
 }
@@ -371,11 +358,12 @@ export default function AdminDashboard({
         setError(null);
       } catch (err) {
         if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to load admin dashboard.",
+          const msg = toFriendlyError(
+            err,
+            "Failed to load the admin dashboard right now.",
           );
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (active) {
@@ -411,9 +399,9 @@ export default function AdminDashboard({
       setAdminUsers(snap.adminUsers);
       setBookings(nextBookings);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to refresh dashboard.",
-      );
+      const msg = toFriendlyError(err, "Unable to refresh dashboard.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -433,9 +421,9 @@ export default function AdminDashboard({
       );
       setBookings(rows);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Booking search failed.",
-      );
+      const msg = toFriendlyError(err, "Booking search failed.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -470,7 +458,9 @@ export default function AdminDashboard({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 300 * 1024) {
-      setError("Poster image must be 300 KB or smaller.");
+      const msg = "Poster image must be 300 KB or smaller.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
     const reader = new FileReader();
@@ -517,18 +507,20 @@ export default function AdminDashboard({
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
 
-      setNotice(
-        editingEventId
-          ? "Event updated successfully."
-          : "Event created successfully.",
-      );
+      const msg = editingEventId
+        ? "Event updated successfully."
+        : "Event created successfully.";
+      setNotice(msg);
+      toast.success(msg);
       resetEventForm();
       await reloadAll();
       onCatalogChanged?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save event.");
+      const msg = toFriendlyError(err, "Could not save event.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -545,22 +537,22 @@ export default function AdminDashboard({
         method: "DELETE",
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       const outcome = (await res.json()) as {
         deleted: boolean;
         deactivated: boolean;
       };
-      setNotice(
-        outcome.deleted
-          ? "Event deleted."
-          : "Event has existing shows and was deactivated.",
-      );
+      const msg = outcome.deleted
+        ? "Event deleted."
+        : "Event has existing shows and was deactivated.";
+      setNotice(msg);
+      toast.success(msg);
       await reloadAll();
       onCatalogChanged?.();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not remove event.",
-      );
+      const msg = toFriendlyError(err, "Could not remove event.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -588,14 +580,18 @@ export default function AdminDashboard({
           seatsPerRow: Number(venSeatsPerRow),
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       setVenName("");
       setVenCity("");
       setVenAddress("");
-      setNotice("Venue created with seat inventory.");
+      const msg = "Venue created with seat inventory.";
+      setNotice(msg);
+      toast.success(msg);
       await reloadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create venue.");
+      const msg = toFriendlyError(err, "Could not create venue.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -622,13 +618,17 @@ export default function AdminDashboard({
           ticketPrice: Number(showPrice),
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       setShowStartTime("");
-      setNotice("Showtime scheduled with seat inventory.");
+      const msg = "Showtime scheduled with seat inventory.";
+      setNotice(msg);
+      toast.success(msg);
       await reloadAll();
       onCatalogChanged?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create show.");
+      const msg = toFriendlyError(err, "Could not create showtime.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -660,13 +660,17 @@ export default function AdminDashboard({
           ticketPrice: editShowPrice ? Number(editShowPrice) : null,
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       setEditingShowId(null);
-      setNotice("Showtime updated (unsold seats repriced).");
+      const msg = "Showtime updated (unsold seats repriced).";
+      setNotice(msg);
+      toast.success(msg);
       await reloadAll();
       onCatalogChanged?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update show.");
+      const msg = toFriendlyError(err, "Could not update showtime.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -699,16 +703,20 @@ export default function AdminDashboard({
           eventId: null,
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       setNewUserName("");
       setNewUserEmail("");
       setNewUserPassword("");
       setNewUserRole("USER");
       setNewUserVenueId("__NONE__");
-      setNotice("User account created.");
+      const msg = "User account created.";
+      setNotice(msg);
+      toast.success(msg);
       await reloadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create user.");
+      const msg = toFriendlyError(err, "Could not create user.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -732,7 +740,9 @@ export default function AdminDashboard({
   async function saveUserPassword(targetUserId: string) {
     if (!accessToken) return;
     if (newUserPasswordInput.length < 8 || newUserPasswordInput.length > 72) {
-      setError("New password must be between 8 and 72 characters.");
+      const msg = "New password must be between 8 and 72 characters.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -749,14 +759,16 @@ export default function AdminDashboard({
         },
         body: JSON.stringify({ newPassword: newUserPasswordInput }),
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       setResettingPasswordUserId(null);
       setNewUserPasswordInput("");
-      setNotice("User password updated.");
+      const msg = "User password updated.";
+      setNotice(msg);
+      toast.success(msg);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update user password.",
-      );
+      const msg = toFriendlyError(err, "Could not update user password.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -785,14 +797,16 @@ export default function AdminDashboard({
           eventId: null,
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
       setEditingUserId(null);
-      setNotice("User role updated.");
+      const msg = "User role updated.";
+      setNotice(msg);
+      toast.success(msg);
       await reloadAll();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update user role.",
-      );
+      const msg = toFriendlyError(err, "Could not update user role.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -807,14 +821,13 @@ export default function AdminDashboard({
         method: "DELETE",
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      if (!res.ok) throw new Error(await readApiError(res));
+      if (!res.ok) throw new Error(await extractApiError(res, "admin"));
+      toast.success("Venue assignment removed.");
       await reloadAll();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not remove venue assignment.",
-      );
+      const msg = toFriendlyError(err, "Could not remove venue assignment.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }

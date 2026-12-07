@@ -45,7 +45,9 @@ import static org.mockito.Mockito.when;
         "flashtix.razorpay.key-id=rzp_test_recovery123",
         "flashtix.razorpay.key-secret=test_secret_123456",
         "flashtix.razorpay.recovery-job-enabled=false",
-        "flashtix.razorpay.recovery-min-age-seconds=0"
+        "flashtix.razorpay.recovery-min-age-seconds=0",
+        "flashtix.kafka.enabled=false",
+        "spring.kafka.listener.auto-startup=false"
 })
 @ActiveProfiles("dev")
 @Testcontainers

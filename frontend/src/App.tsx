@@ -47,6 +47,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "sonner";
+
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import { useAuth } from "./context/AuthContext";
 import {
   applyPointerTilt,
@@ -163,7 +166,7 @@ function App() {
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`Unable to load events: HTTP ${response.status}`);
+          throw new Error(await extractApiError(response, "events"));
         }
         const data = (await response.json()) as Event[];
         if (!Array.isArray(data)) {
@@ -175,7 +178,12 @@ function App() {
         if (controller.signal.aborted) {
           return;
         }
-        setError(err instanceof Error ? err.message : "Something went wrong.");
+        const message = toFriendlyError(
+          err,
+          "Unable to load events right now. Please try again.",
+        );
+        setError(message);
+        toast.error(message);
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -402,6 +410,7 @@ function App() {
     setAuthModalOpen(false);
     setSelectedEvent(null);
     logout();
+    toast.info("You have been signed out.");
   }
 
   function openTicketsForReservation(reservationId?: string) {

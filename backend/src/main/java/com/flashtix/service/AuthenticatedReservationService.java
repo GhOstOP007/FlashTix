@@ -5,6 +5,7 @@ import com.flashtix.dto.AuthenticatedReservationRequest;
 import com.flashtix.dto.CancelReservationRequest;
 import com.flashtix.dto.CreateReservationRequest;
 import com.flashtix.dto.ReservationResponse;
+import com.flashtix.messaging.BookingEventPublisher;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,15 +22,18 @@ public class AuthenticatedReservationService {
     private final ReservationService reservationService;
     private final JdbcTemplate jdbc;
     private final EmailOutboxService emailOutboxService;
+    private final BookingEventPublisher eventPublisher;
 
     public AuthenticatedReservationService(
             ReservationService reservationService,
             JdbcTemplate jdbc,
-            EmailOutboxService emailOutboxService) {
+            EmailOutboxService emailOutboxService,
+            BookingEventPublisher eventPublisher) {
 
         this.reservationService = reservationService;
         this.jdbc = jdbc;
         this.emailOutboxService = emailOutboxService;
+        this.eventPublisher = eventPublisher;
     }
 
     // -------------------------------------------
@@ -118,6 +122,13 @@ public class AuthenticatedReservationService {
             response.reservationId()
         );
 
+        eventPublisher.publishReservationHeld(
+            userId,
+            response.reservationId(),
+            response.showId(),
+            response.showSeatIds() == null ? 0 : response.showSeatIds().size()
+        );
+
         return response;
     }
 
@@ -189,6 +200,12 @@ public class AuthenticatedReservationService {
         emailOutboxService.enqueueReservationCancelled(
             userId,
             reservationId
+        );
+
+        eventPublisher.publishReservationCancelled(
+            userId,
+            reservationId,
+            cancelled.showId()
         );
 
         return cancelled;

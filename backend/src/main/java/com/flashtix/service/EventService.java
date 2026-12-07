@@ -1,6 +1,7 @@
 
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
 import com.flashtix.dto.CreateEventRequest;
 import com.flashtix.dto.EventResponse;
 import com.flashtix.entity.Event;
@@ -18,9 +19,13 @@ import java.util.List;
 public class EventService {
 
     private final EventRepository repository;
+    private final FlashTixCacheService cacheService;
 
-    public EventService(EventRepository repository) {
+    public EventService(
+            EventRepository repository,
+            FlashTixCacheService cacheService) {
         this.repository = repository;
+        this.cacheService = cacheService;
     }
 
     @Transactional
@@ -37,23 +42,37 @@ public class EventService {
         );
 
         Event saved = repository.saveAndFlush(event);
+        cacheService.evictUpcomingEventsAfterCommit();
         return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
     public List<EventResponse> getUpcomingEvents() {
 
-        return repository
+        var cached = cacheService.getUpcomingEvents();
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+
+        List<EventResponse> events = repository
             .findByActiveTrueAndStartTimeAfterOrderByStartTimeAsc(
                 Instant.now()
             )
             .stream()
             .map(this::toResponse)
             .toList();
+
+        cacheService.putUpcomingEvents(events);
+        return events;
     }
 
     @Transactional(readOnly = true)
     public EventResponse getEvent(Long id) {
+
+        var cached = cacheService.getEvent(id);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
 
         Event event = repository.findById(id)
             .orElseThrow(() ->
@@ -63,7 +82,9 @@ public class EventService {
                 )
             );
 
-        return toResponse(event);
+        EventResponse response = toResponse(event);
+        cacheService.putEvent(response);
+        return response;
     }
 
     private EventResponse toResponse(Event event) {

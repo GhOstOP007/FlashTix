@@ -1,6 +1,7 @@
 
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
 import com.flashtix.dto.SeatHoldResponse;
 import com.flashtix.entity.EventShow;
 import com.flashtix.entity.ShowSeat;
@@ -29,13 +30,16 @@ public class SeatHoldService {
 
         private final ShowSeatRepository seatRepository;
         private final EventShowRepository showRepository;
+        private final FlashTixCacheService cacheService;
 
         public SeatHoldService(
                         ShowSeatRepository seatRepository,
-                        EventShowRepository showRepository) {
+                        EventShowRepository showRepository,
+                        FlashTixCacheService cacheService) {
 
                 this.seatRepository = seatRepository;
                 this.showRepository = showRepository;
+                this.cacheService = cacheService;
         }
 
         @Transactional
@@ -76,6 +80,8 @@ public class SeatHoldService {
                                                 HttpStatus.NOT_FOUND,
                                                 "Seat not found"));
 
+                cacheService.evictShowSeatsAfterCommit(showId);
+
                 return new SeatHoldResponse(
                                 showId,
                                 showSeatId,
@@ -100,6 +106,8 @@ public class SeatHoldService {
                                         HttpStatus.CONFLICT,
                                         "Hold is invalid, expired, or no longer owned");
                 }
+
+                cacheService.evictShowSeatsAfterCommit(showId);
 
                 return new SeatReleaseResponse(
                                 showId,
@@ -211,6 +219,8 @@ public class SeatHoldService {
                                 .orElseThrow();
 
                 // 10. Return the completed reservation
+                cacheService.evictShowSeatsAfterCommit(showId);
+
                 return new MultiSeatHoldResponse(
                                 showId,
                                 sortedIds,

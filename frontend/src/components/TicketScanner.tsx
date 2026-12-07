@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import {
   AlertCircle,
   AlertTriangle,
@@ -33,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import { useAuth } from "../context/AuthContext";
 
 interface EventOption {
@@ -142,7 +144,7 @@ export default function TicketScanner({ onClose }: TicketScannerProps) {
       try {
         const res = await fetch("/api/events");
         if (!res.ok) {
-          throw new Error(`Unable to load events (HTTP ${res.status})`);
+          throw new Error(await extractApiError(res, "events"));
         }
         const data = (await res.json()) as EventOption[];
         if (!active || !Array.isArray(data)) {
@@ -154,9 +156,9 @@ export default function TicketScanner({ onClose }: TicketScannerProps) {
         }
       } catch (err) {
         if (active) {
-          setApiError(
-            err instanceof Error ? err.message : "Failed to load events.",
-          );
+          const msg = toFriendlyError(err, "Failed to load events right now.");
+          setApiError(msg);
+          toast.error(msg);
         }
       }
     }
@@ -180,7 +182,7 @@ export default function TicketScanner({ onClose }: TicketScannerProps) {
           `/api/shows?eventId=${encodeURIComponent(selectedEventId!)}`,
         );
         if (!res.ok) {
-          throw new Error(`Unable to load shows (HTTP ${res.status})`);
+          throw new Error(await extractApiError(res, "events"));
         }
         const data = (await res.json()) as ShowOption[];
         if (!active || !Array.isArray(data)) {
@@ -190,9 +192,12 @@ export default function TicketScanner({ onClose }: TicketScannerProps) {
         setSelectedShowId(data.length > 0 ? data[0].id : null);
       } catch (err) {
         if (active) {
-          setApiError(
-            err instanceof Error ? err.message : "Failed to load showtimes.",
+          const msg = toFriendlyError(
+            err,
+            "Failed to load showtimes right now.",
           );
+          setApiError(msg);
+          toast.error(msg);
         }
       }
     }
@@ -256,27 +261,26 @@ export default function TicketScanner({ onClose }: TicketScannerProps) {
       });
 
       if (!response.ok) {
-        let msg = `Validation failed (HTTP ${response.status})`;
-        try {
-          const errBody = await response.json();
-          if (typeof errBody.detail === "string") {
-            msg = errBody.detail;
-          } else if (typeof errBody.message === "string") {
-            msg = errBody.message;
-          }
-        } catch {
-          // Keep default status message.
-        }
-        throw new Error(msg);
+        throw new Error(await extractApiError(response, "scanner"));
       }
 
       const result = (await response.json()) as ValidationResult;
       setLatestResult(result);
       setRecentHistory((prev) => [result, ...prev].slice(0, 8));
+      if (result.outcome === "VALID") {
+        toast.success(result.message || "Ticket verified and checked in.");
+      } else if (
+        result.outcome === "ALREADY_USED" ||
+        result.outcome === "CANCELLED"
+      ) {
+        toast.warning(result.message || "Ticket cannot be admitted.");
+      } else {
+        toast.error(result.message || "Ticket is not valid for entry.");
+      }
     } catch (err) {
-      setApiError(
-        err instanceof Error ? err.message : "Ticket validation failed.",
-      );
+      const msg = toFriendlyError(err, "Ticket validation failed right now.");
+      setApiError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }

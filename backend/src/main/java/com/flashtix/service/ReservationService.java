@@ -1,6 +1,7 @@
 
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
 import com.flashtix.dto.CancelReservationRequest;
 import com.flashtix.dto.CreateReservationRequest;
 import com.flashtix.dto.ReservationResponse;
@@ -40,19 +41,22 @@ public class ReservationService {
         private final EventShowRepository showRepository;
         private final ShowSeatRepository showSeatRepository;
         private final JdbcTemplate jdbc;
+        private final FlashTixCacheService cacheService;
 
         public ReservationService(
                         ReservationRepository reservationRepository,
                         ReservationSeatRepository reservationSeatRepository,
                         EventShowRepository showRepository,
                         ShowSeatRepository showSeatRepository,
-                        JdbcTemplate jdbc) {
+                        JdbcTemplate jdbc,
+                        FlashTixCacheService cacheService) {
 
                 this.reservationRepository = reservationRepository;
                 this.reservationSeatRepository = reservationSeatRepository;
                 this.showRepository = showRepository;
                 this.showSeatRepository = showSeatRepository;
                 this.jdbc = jdbc;
+                this.cacheService = cacheService;
         }
 
         // ==================================================
@@ -262,6 +266,7 @@ public class ReservationService {
                                         "Failed to calculate reservation price");
                 }
 
+                cacheService.evictShowSeatsAfterCommit(request.showId());
                 return getReservationInternal(reservationId);
         }
 
@@ -491,7 +496,9 @@ public class ReservationService {
                 }
 
                 // 5. Read the final state within this transaction.
-                return getReservationInternal(reservationId);
+                ReservationResponse response = getReservationInternal(reservationId);
+                cacheService.evictShowSeatsAfterCommit(response.showId());
+                return response;
         }
 
         // ==================================================

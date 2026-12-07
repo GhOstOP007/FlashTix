@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   AlertCircle,
   CalendarDays,
@@ -36,6 +37,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap";
 import { useAuth } from "../context/AuthContext";
 
@@ -142,21 +144,6 @@ function statusBadgeClasses(status: BookingStatus): string {
   }
 }
 
-async function getError(response: Response) {
-  try {
-    const body = await response.json();
-    if (typeof body.detail === "string") {
-      return body.detail;
-    }
-    if (typeof body.message === "string") {
-      return body.message;
-    }
-  } catch {
-    // Use HTTP status if the body is unavailable.
-  }
-  return `Request failed (HTTP ${response.status})`;
-}
-
 export default function MyBookings({
   onClose,
   onViewTickets,
@@ -194,11 +181,11 @@ export default function MyBookings({
 
         if (response.status === 401) {
           logout();
-          throw new Error("Your session has expired. Please log in again.");
+          throw new Error("Your session has expired. Please sign in again.");
         }
 
         if (!response.ok) {
-          throw new Error(await getError(response));
+          throw new Error(await extractApiError(response, "reservation"));
         }
 
         const data: Reservation[] = await response.json();
@@ -269,9 +256,9 @@ export default function MyBookings({
         setBookingInfo(Object.fromEntries(details));
       } catch (err) {
         if (signal?.aborted) return;
-        setError(
-          err instanceof Error ? err.message : "Unable to load bookings.",
-        );
+        const msg = toFriendlyError(err, "Unable to load your bookings right now.");
+        setError(msg);
+        toast.error(msg);
       } finally {
         if (!signal?.aborted) {
           setLoading(false);
@@ -299,11 +286,11 @@ export default function MyBookings({
 
         if (response.status === 401) {
           logout();
-          throw new Error("Your session has expired. Please log in again.");
+          throw new Error("Your session has expired. Please sign in again.");
         }
 
         if (!response.ok) {
-          throw new Error(await getError(response));
+          throw new Error(await extractApiError(response, "reservation"));
         }
 
         const data: Reservation[] = await response.json();
@@ -375,9 +362,9 @@ export default function MyBookings({
         setBookingInfo(Object.fromEntries(details));
       } catch (err) {
         if (controller.signal.aborted) return;
-        setError(
-          err instanceof Error ? err.message : "Unable to load bookings.",
-        );
+        const msg = toFriendlyError(err, "Unable to load your bookings right now.");
+        setError(msg);
+        toast.error(msg);
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -450,11 +437,11 @@ export default function MyBookings({
 
       if (response.status === 401) {
         logout();
-        throw new Error("Your session has expired. Please log in again.");
+        throw new Error("Your session has expired. Please sign in again.");
       }
 
       if (!response.ok) {
-        throw new Error(await getError(response));
+        throw new Error(await extractApiError(response, "reservation"));
       }
 
       const updated: Reservation = await response.json();
@@ -465,10 +452,14 @@ export default function MyBookings({
         ),
       );
 
-      setMessage("Reservation cancelled. Your seats have been released.");
+      const cancelMsg = "Reservation cancelled. Your seats have been released.";
+      setMessage(cancelMsg);
+      toast.success(cancelMsg);
       await loadBookings();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Cancellation failed.");
+      const msg = toFriendlyError(err, "Could not cancel reservation.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setCancellingId(null);
     }

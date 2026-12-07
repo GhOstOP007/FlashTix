@@ -30,7 +30,9 @@ import static org.junit.jupiter.api.Assertions.*;
         "flashtix.jwt.secret-base64=" +
                 "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         "flashtix.razorpay.webhook-secret=" +
-                "flashtix-test-webhook-secret-2026"
+                "flashtix-test-webhook-secret-2026",
+        "flashtix.kafka.enabled=false",
+        "spring.kafka.listener.auto-startup=false"
 })
 @ActiveProfiles("dev")
 @Testcontainers

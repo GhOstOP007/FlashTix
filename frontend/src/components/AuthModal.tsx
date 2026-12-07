@@ -10,6 +10,12 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { toast } from "sonner";
+
+import {
+  DoodleEyes,
+  type DoodleEyeState,
+} from "@/components/DoodleEyes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap";
 import { useAuth } from "../context/AuthContext";
 
@@ -32,21 +39,6 @@ interface AuthModalProps {
 }
 
 type AuthMode = "login" | "register" | "forgot" | "reset";
-
-async function readAuthError(response: Response): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body.detail === "string") {
-      return body.detail;
-    }
-    if (typeof body.message === "string") {
-      return body.message;
-    }
-  } catch {
-    // Keep fallback status text.
-  }
-  return `Request failed (HTTP ${response.status})`;
-}
 
 export default function AuthModal({
   initialResetToken = null,
@@ -67,7 +59,38 @@ export default function AuthModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [gaze, setGaze] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const formRef = useRef<HTMLFormElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  const eyeState: DoodleEyeState = passwordFocused
+    ? showPassword
+      ? "hiding"
+      : "peeking"
+    : "tracking";
+
+  function updateGazeFromInput(input: HTMLInputElement) {
+    const caretPos = input.selectionStart ?? input.value.length;
+    const progress = Math.min(1, caretPos / 26);
+    setGaze({
+      x: -0.85 + progress * 1.7,
+      y: 0.72,
+    });
+  }
+
+  function handleDialogMouseMove(event: React.MouseEvent<HTMLDivElement>) {
+    if (!dialogRef.current) return;
+    const rect = dialogRef.current.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    // Eyes sit near top-center of the dialog (~64px down from top edge).
+    const eyeCenterX = rect.left + rect.width / 2;
+    const eyeCenterY = rect.top + 64;
+    const normX = Math.max(-1, Math.min(1, (event.clientX - eyeCenterX) / 140));
+    const normY = Math.max(-1, Math.min(1, (event.clientY - eyeCenterY) / 140));
+    setGaze({ x: normX, y: normY });
+  }
 
   useGSAP(
     () => {
@@ -92,6 +115,8 @@ export default function AuthModal({
     }
     setPassword("");
     setShowPassword(false);
+    setPasswordFocused(false);
+    setGaze({ x: 0, y: 0 });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -130,9 +155,11 @@ export default function AuthModal({
     try {
       if (mode === "login") {
         await login(email.trim(), password);
+        toast.success("Signed in! Welcome back to FlashTix.");
         onClose();
       } else if (mode === "register") {
         await register(fullName.trim(), email.trim(), password);
+        toast.success("Account created! You're signed in.");
         onClose();
       } else if (mode === "forgot") {
         const res = await fetch("/api/auth/forgot-password", {
@@ -141,13 +168,14 @@ export default function AuthModal({
           body: JSON.stringify({ email: email.trim() }),
         });
         if (!res.ok) {
-          throw new Error(await readAuthError(res));
+          throw new Error(await extractApiError(res, "forgot-password"));
         }
         const data = (await res.json()) as { message?: string };
-        setNotice(
+        const infoMessage =
           data.message ??
-            "If an account exists for that email, a password reset link has been sent.",
-        );
+          "If an account exists for that email, a password reset link has been sent.";
+        setNotice(infoMessage);
+        toast.success(infoMessage);
       } else {
         const res = await fetch("/api/auth/reset-password", {
           method: "POST",
@@ -158,16 +186,22 @@ export default function AuthModal({
           }),
         });
         if (!res.ok) {
-          throw new Error(await readAuthError(res));
+          throw new Error(await extractApiError(res, "reset-password"));
         }
         setResetToken("");
-        setNotice(
-          "Password reset successfully. Sign in with your new password.",
-        );
+        const successMessage =
+          "Password reset successfully. Sign in with your new password.";
+        setNotice(successMessage);
+        toast.success(successMessage);
         switchMode("login", true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
+      const friendly = toFriendlyError(
+        err,
+        "Authentication could not be completed. Please try again.",
+      );
+      setError(friendly);
+      toast.error(friendly);
     } finally {
       setLoading(false);
     }
@@ -198,11 +232,18 @@ export default function AuthModal({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md p-6">
+      <DialogContent
+        ref={dialogRef}
+        onMouseMove={handleDialogMouseMove}
+        onMouseLeave={() => {
+          if (!passwordFocused) {
+            setGaze({ x: 0, y: 0 });
+          }
+        }}
+        className="sm:max-w-md p-6"
+      >
         <DialogHeader className="items-center text-center sm:items-center sm:text-center">
-          <div className="mb-1 flex size-12 items-center justify-center rounded-xl border bg-primary/10 text-primary">
-            <LockKeyhole className="size-5" />
-          </div>
+          <DoodleEyes eyeState={eyeState} gazeX={gaze.x} gazeY={gaze.y} />
           <DialogTitle id="auth-modal-title" className="text-xl font-bold">
             {heading}
           </DialogTitle>
@@ -261,7 +302,13 @@ export default function AuthModal({
                   placeholder="Your full name"
                   className="h-10 pl-9"
                   value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
+                  onFocus={(event) => updateGazeFromInput(event.currentTarget)}
+                  onKeyUp={(event) => updateGazeFromInput(event.currentTarget)}
+                  onClick={(event) => updateGazeFromInput(event.currentTarget)}
+                  onChange={(event) => {
+                    setFullName(event.target.value);
+                    updateGazeFromInput(event.currentTarget);
+                  }}
                   required
                   maxLength={120}
                 />
@@ -281,7 +328,13 @@ export default function AuthModal({
                   placeholder="you@example.com"
                   className="h-10 pl-9"
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  onFocus={(event) => updateGazeFromInput(event.currentTarget)}
+                  onKeyUp={(event) => updateGazeFromInput(event.currentTarget)}
+                  onClick={(event) => updateGazeFromInput(event.currentTarget)}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    updateGazeFromInput(event.currentTarget);
+                  }}
                   required
                   maxLength={255}
                 />
@@ -300,7 +353,13 @@ export default function AuthModal({
                   placeholder="Paste reset token"
                   className="h-10 pl-9 font-mono text-xs"
                   value={resetToken}
-                  onChange={(event) => setResetToken(event.target.value)}
+                  onFocus={(event) => updateGazeFromInput(event.currentTarget)}
+                  onKeyUp={(event) => updateGazeFromInput(event.currentTarget)}
+                  onClick={(event) => updateGazeFromInput(event.currentTarget)}
+                  onChange={(event) => {
+                    setResetToken(event.target.value);
+                    updateGazeFromInput(event.currentTarget);
+                  }}
                   required
                   maxLength={200}
                 />
@@ -327,7 +386,15 @@ export default function AuthModal({
                   </Button>
                 )}
               </div>
-              <div className="relative">
+              <div
+                className="relative"
+                onFocusCapture={() => setPasswordFocused(true)}
+                onBlurCapture={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setPasswordFocused(false);
+                  }
+                }}
+              >
                 <LockKeyhole className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   id="auth-password"
@@ -342,7 +409,16 @@ export default function AuthModal({
                   }
                   className="h-10 pr-10 pl-9"
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onFocus={(event) => {
+                    setPasswordFocused(true);
+                    updateGazeFromInput(event.currentTarget);
+                  }}
+                  onKeyUp={(event) => updateGazeFromInput(event.currentTarget)}
+                  onClick={(event) => updateGazeFromInput(event.currentTarget)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    updateGazeFromInput(event.currentTarget);
+                  }}
                   minLength={
                     mode === "register" || mode === "reset" ? 8 : undefined
                   }
@@ -357,6 +433,7 @@ export default function AuthModal({
                   size="icon-sm"
                   className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
                   aria-label={showPassword ? "Hide password" : "Show password"}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setShowPassword((previous) => !previous)}
                 >
                   {showPassword ? (

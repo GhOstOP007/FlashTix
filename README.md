@@ -52,13 +52,15 @@ Remove these HTML comments once each image has been added to the repository:
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React, TypeScript, Vite, CSS, Lucide React |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, GSAP, Lucide React |
 | Backend | Java 21, Spring Boot, Spring Security |
 | Authentication | JWT |
-| Database | PostgreSQL |
+| Database | PostgreSQL 17 |
+| Cache & Rate Limiting | Redis 7 (cache-aside + fixed-window IP rate limiter) |
+| Event Streaming | Apache Kafka (KRaft post-commit domain events) |
 | Migrations | Flyway |
 | Payments | Razorpay Test Mode |
-| Tooling | Maven Wrapper, Docker, Git |
+| Tooling | Maven Wrapper, Docker Compose, Git |
 
 ## 📁 Project structure
 
@@ -91,9 +93,15 @@ FlashTix/
 
 - Java 21
 - Node.js and npm
-- PostgreSQL (local or Docker)
+- Docker Desktop (runs PostgreSQL 17, Redis 7, and Apache Kafka via `docker compose up -d`)
 - Razorpay **Test Mode** API key ID and secret
 - Git
+
+### Start Local Infrastructure (PostgreSQL + Redis + Kafka)
+
+```powershell
+docker compose up -d
+```
 
 ### 1. Clone the repository
 

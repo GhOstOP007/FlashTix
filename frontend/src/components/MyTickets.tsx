@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   AlertCircle,
   CalendarDays,
@@ -29,6 +30,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import {
   applyPointerTilt,
   gsap,
@@ -118,7 +120,7 @@ async function queryTicketsWithQr(
   });
 
   if (!response.ok) {
-    throw new Error(`Unable to load tickets: HTTP ${response.status}`);
+    throw new Error(await extractApiError(response, "tickets"));
   }
 
   const data = (await response.json()) as TicketItem[];
@@ -208,9 +210,9 @@ export default function MyTickets({
         }
       } catch (err) {
         if (active) {
-          setError(
-            err instanceof Error ? err.message : "Could not load your tickets.",
-          );
+          const msg = toFriendlyError(err, "Could not load your tickets right now.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (active) {
@@ -238,9 +240,9 @@ export default function MyTickets({
       setTickets(result.tickets);
       setQrByTicketId(result.qrMap);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not load your tickets.",
-      );
+      const msg = toFriendlyError(err, "Could not refresh your tickets.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setRefreshing(false);
     }
@@ -265,7 +267,7 @@ export default function MyTickets({
       );
 
       if (!response.ok) {
-        throw new Error(`Download failed: HTTP ${response.status}`);
+        throw new Error(await extractApiError(response, "tickets"));
       }
 
       const blob = await response.blob();
@@ -277,10 +279,11 @@ export default function MyTickets({
       link.click();
       link.remove();
       URL.revokeObjectURL(objectUrl);
+      toast.success(`Downloaded ticket ${ticket.ticketCode}.`);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to download ticket.",
-      );
+      const msg = toFriendlyError(err, "Unable to download ticket right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setDownloadingId(null);
     }

@@ -1,5 +1,6 @@
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
 import com.flashtix.dto.*;
 import com.flashtix.entity.Event;
 import com.flashtix.repository.EventRepository;
@@ -35,6 +36,7 @@ public class AdminDashboardService {
     private final EventRepository eventRepository;
     private final ShowService showService;
     private final VenueService venueService;
+    private final FlashTixCacheService cacheService;
 
     public record DeleteEventOutcome(
             boolean deleted,
@@ -110,12 +112,14 @@ public class AdminDashboardService {
             JdbcTemplate jdbc,
             EventRepository eventRepository,
             ShowService showService,
-            VenueService venueService) {
+            VenueService venueService,
+            FlashTixCacheService cacheService) {
 
         this.jdbc = jdbc;
         this.eventRepository = eventRepository;
         this.showService = showService;
         this.venueService = venueService;
+        this.cacheService = cacheService;
     }
 
     // =========================================
@@ -163,6 +167,7 @@ public class AdminDashboardService {
                 active);
 
         Event saved = eventRepository.saveAndFlush(event);
+        cacheService.evictEventAfterCommit(saved.getId());
         return toEventResponse(saved);
     }
 
@@ -194,6 +199,7 @@ public class AdminDashboardService {
                 active);
 
         Event saved = eventRepository.saveAndFlush(event);
+        cacheService.evictEventAfterCommit(saved.getId());
         return toEventResponse(saved);
     }
 
@@ -207,6 +213,7 @@ public class AdminDashboardService {
                         "Event not found"));
 
         event.setActive(false);
+        cacheService.evictEventAfterCommit(eventId);
         return toEventResponse(eventRepository.saveAndFlush(event));
     }
 
@@ -230,11 +237,13 @@ public class AdminDashboardService {
         if (showCount != null && showCount > 0) {
             event.setActive(false);
             Event saved = eventRepository.saveAndFlush(event);
+            cacheService.evictEventAfterCommit(eventId);
             return new DeleteEventOutcome(false, true, toEventResponse(saved));
         }
 
         eventRepository.delete(event);
         eventRepository.flush();
+        cacheService.evictEventAfterCommit(eventId);
         return new DeleteEventOutcome(true, false, null);
     }
 
@@ -377,6 +386,8 @@ public class AdminDashboardService {
                     request.ticketPrice(),
                     showId);
         }
+
+        cacheService.evictShowSeatsAfterCommit(showId);
 
         return listShows(adminId).stream()
                 .filter(s -> s.showId().equals(showId))

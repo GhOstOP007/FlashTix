@@ -1,6 +1,9 @@
 
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
+import com.flashtix.messaging.BookingEventPublisher;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -15,9 +18,19 @@ public class ReservationExpiryJob {
     private static final int BATCH_SIZE = 100;
 
     private final JdbcTemplate jdbc;
+    private final FlashTixCacheService cacheService;
+    private final BookingEventPublisher eventPublisher;
 
-    public ReservationExpiryJob(JdbcTemplate jdbc) {
+    private record ExpiredTarget(UUID reservationId, UUID userId, Long showId, String status) {
+    }
+
+    public ReservationExpiryJob(
+            JdbcTemplate jdbc,
+            FlashTixCacheService cacheService,
+            BookingEventPublisher eventPublisher) {
         this.jdbc = jdbc;
+        this.cacheService = cacheService;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -47,8 +60,8 @@ public class ReservationExpiryJob {
      */
     private void expireReservationBatch() {
 
-        List<UUID> reservationIds = jdbc.query("""
-                SELECT r.id
+        List<ExpiredTarget> targets = jdbc.query("""
+                SELECT r.id, r.user_id, r.show_id, r.status
                 FROM reservations r
                 WHERE r.expires_at <= CURRENT_TIMESTAMP
                   AND (
@@ -68,15 +81,20 @@ public class ReservationExpiryJob {
                 LIMIT ?
                 FOR UPDATE OF r SKIP LOCKED
                 """,
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                (rs, rowNum) -> new ExpiredTarget(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("user_id", UUID.class),
+                        rs.getLong("show_id"),
+                        rs.getString("status")),
                 BATCH_SIZE);
 
-        for (UUID reservationId : reservationIds) {
+        for (ExpiredTarget target : targets) {
+            UUID reservationId = target.reservationId();
 
             // Only HELD -> EXPIRED is permitted.
             // Previously expired records retain
             // their existing terminal status.
-            jdbc.update("""
+            int markedExpired = jdbc.update("""
                     UPDATE reservations
                     SET status = 'EXPIRED',
                         updated_at = CURRENT_TIMESTAMP
@@ -88,7 +106,7 @@ public class ReservationExpiryJob {
 
             // Release only inventory belonging
             // to this specific reservation.
-            jdbc.update("""
+            int released = jdbc.update("""
                     UPDATE show_seats
                     SET status = 'AVAILABLE',
                         hold_token = NULL,
@@ -103,6 +121,16 @@ public class ReservationExpiryJob {
                     """,
                     reservationId,
                     reservationId);
+
+            if (markedExpired > 0 || released > 0) {
+                cacheService.evictShowSeatsAfterCommit(target.showId());
+            }
+            if (markedExpired > 0) {
+                eventPublisher.publishReservationExpired(
+                        target.userId(),
+                        reservationId,
+                        target.showId());
+            }
         }
     }
 

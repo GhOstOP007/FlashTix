@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, CreditCard, Loader2 } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 
 const API_BASE = "/api";
 const CHECKOUT_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
@@ -160,7 +162,7 @@ async function requestJson<T>(
   });
 
   if (!response.ok) {
-    throw new Error(`FlashTix API returned HTTP ${response.status}`);
+    throw new Error(await extractApiError(response, "payment"));
   }
 
   return (await response.json()) as T;
@@ -197,15 +199,17 @@ export default function RazorpayCheckoutButton({
     }
 
     if (!reservationId || !accessToken) {
-      setMessage("Please log in and reserve your seats first.");
+      const msg = "Please sign in and reserve your seats first.";
+      setMessage(msg);
+      toast.warning(msg);
       return;
     }
 
     if (reservationExpired(expiresAt)) {
-      setMessage(
-        "Your seat reservation has expired. " +
-          "Please select your seats again.",
-      );
+      const msg =
+        "Your seat reservation has expired. Please select your seats again.";
+      setMessage(msg);
+      toast.warning(msg);
       return;
     }
 
@@ -266,13 +270,15 @@ export default function RazorpayCheckoutButton({
         modal: {
           ondismiss: () => {
             if (!callbackReceived) {
-              setMessage(
-                paymentFailed
-                  ? "The payment attempt failed. " +
-                      "Check your payment status before retrying."
-                  : "Checkout was closed. " +
-                      "No booking confirmation has been received.",
-              );
+              const dismissMsg = paymentFailed
+                ? "The payment attempt failed. Check your payment status before retrying."
+                : "Checkout was closed. No booking confirmation has been received.";
+              setMessage(dismissMsg);
+              if (paymentFailed) {
+                toast.error(dismissMsg);
+              } else {
+                toast.warning(dismissMsg);
+              }
 
               setLoading(false);
               busyRef.current = false;
@@ -316,21 +322,17 @@ export default function RazorpayCheckoutButton({
               onConfirmed?.(result);
             } else {
               setNeedsReview(true);
-              setMessage(
-                "Payment was reported, but your seats " +
-                  "could not be confirmed. " +
-                  "Do not pay again. Check My Bookings " +
-                  "and contact support.",
-              );
+              const reviewMsg =
+                "Payment was reported, but your seats could not be confirmed. Do not pay again. Check My Bookings and contact support.";
+              setMessage(reviewMsg);
+              toast.warning(reviewMsg);
             }
           } catch {
             setNeedsReview(true);
-            setMessage(
-              "Razorpay returned a payment, but FlashTix " +
-                "could not verify the booking result. " +
-                "Do not make another payment. " +
-                "Check My Bookings and contact support.",
-            );
+            const verifyErrMsg =
+              "Razorpay returned a payment, but FlashTix could not verify the booking result. Do not make another payment. Check My Bookings and contact support.";
+            setMessage(verifyErrMsg);
+            toast.error(verifyErrMsg);
           } finally {
             setLoading(false);
             busyRef.current = false;
@@ -341,22 +343,23 @@ export default function RazorpayCheckoutButton({
       checkout.on("payment.failed", (response: RazorpayFailure) => {
         paymentFailed = true;
 
-        setMessage(
+        const failMsg =
           response.error?.description ||
-            "Payment failed. Check the payment " +
-              "status before trying again.",
-        );
+          "Payment failed. Check the payment status before trying again.";
+        setMessage(failMsg);
+        toast.error(failMsg);
       });
 
       setMessage("Complete your Razorpay test payment.");
 
       checkout.open();
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to start Razorpay Checkout.",
+      const msg = toFriendlyError(
+        error,
+        "Unable to start Razorpay Checkout. Please try again.",
       );
+      setMessage(msg);
+      toast.error(msg);
 
       setLoading(false);
       busyRef.current = false;

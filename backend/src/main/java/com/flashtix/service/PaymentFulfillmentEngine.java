@@ -1,6 +1,9 @@
 
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
+import com.flashtix.messaging.BookingEventPublisher;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -16,15 +19,21 @@ public class PaymentFulfillmentEngine {
     private final JdbcTemplate jdbc;
     private final TicketService ticketService;
     private final EmailOutboxService emailOutboxService;
+    private final FlashTixCacheService cacheService;
+    private final BookingEventPublisher eventPublisher;
 
     public PaymentFulfillmentEngine(
             JdbcTemplate jdbc,
             TicketService ticketService,
-            EmailOutboxService emailOutboxService) {
+            EmailOutboxService emailOutboxService,
+            FlashTixCacheService cacheService,
+            BookingEventPublisher eventPublisher) {
 
         this.jdbc = jdbc;
         this.ticketService = ticketService;
         this.emailOutboxService = emailOutboxService;
+        this.cacheService = cacheService;
+        this.eventPublisher = eventPublisher;
     }
 
     public record VerifiedCapture(
@@ -366,6 +375,19 @@ public class PaymentFulfillmentEngine {
         emailOutboxService.enqueueBookingConfirmation(
                 userId,
                 reservationId);
+
+        Long showId = jdbc.queryForObject(
+                "SELECT show_id FROM reservations WHERE id = ?",
+                Long.class,
+                reservationId);
+
+        cacheService.evictShowSeatsAfterCommit(showId);
+        eventPublisher.publishPaymentConfirmed(
+                userId,
+                reservationId,
+                showId,
+                orderId,
+                evidence.amountPaise());
 
         return new FulfillmentResult(
                 orderId, reservationId,

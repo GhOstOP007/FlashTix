@@ -1,6 +1,7 @@
 
 package com.flashtix.service;
 
+import com.flashtix.cache.FlashTixCacheService;
 import com.flashtix.dto.*;
 import com.flashtix.entity.*;
 import com.flashtix.repository.*;
@@ -23,19 +24,22 @@ public class ShowService {
         private final SeatRepository seatRepository;
         private final EventShowRepository showRepository;
         private final ShowSeatRepository showSeatRepository;
+        private final FlashTixCacheService cacheService;
 
         public ShowService(
                         EventRepository eventRepository,
                         VenueRepository venueRepository,
                         SeatRepository seatRepository,
                         EventShowRepository showRepository,
-                        ShowSeatRepository showSeatRepository) {
+                        ShowSeatRepository showSeatRepository,
+                        FlashTixCacheService cacheService) {
 
                 this.eventRepository = eventRepository;
                 this.venueRepository = venueRepository;
                 this.seatRepository = seatRepository;
                 this.showRepository = showRepository;
                 this.showSeatRepository = showSeatRepository;
+                this.cacheService = cacheService;
         }
 
         @Transactional
@@ -88,6 +92,7 @@ public class ShowService {
 
                 // Ensures inserts execute before returning.
                 showSeatRepository.flush();
+                cacheService.evictShowSeatsAfterCommit(show.getId());
 
                 return new ShowResponse(
                                 show.getId(),
@@ -115,6 +120,11 @@ public class ShowService {
         @Transactional(readOnly = true)
         public List<ShowSeatResponse> getShowSeats(Long showId) {
 
+                var cached = cacheService.getShowSeats(showId);
+                if (cached.isPresent()) {
+                        return cached.get();
+                }
+
                 // 1. Find the show
                 EventShow show = findShow(showId);
 
@@ -130,7 +140,7 @@ public class ShowService {
                                                 Function.identity()));
 
                 // 4. Fetch show-specific seat inventory
-                return showSeatRepository.findByShowId(showId)
+                List<ShowSeatResponse> seats = showSeatRepository.findByShowId(showId)
                                 .stream()
 
                                 // Sort seats by row and seat number
@@ -172,6 +182,9 @@ public class ShowService {
                                                         effectiveStatus);
                                 })
                                 .toList();
+
+                cacheService.putShowSeats(showId, seats);
+                return seats;
         }
 
         private EventShow findShow(Long id) {

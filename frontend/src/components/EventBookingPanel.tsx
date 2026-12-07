@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   AlertCircle,
   Armchair,
@@ -22,6 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { extractApiError, toFriendlyError } from "@/lib/apiError";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap";
 import { useAuth } from "../context/AuthContext";
 import RazorpayCheckoutButton from "./RazorpayCheckoutButton";
@@ -101,20 +103,6 @@ function attemptKey(userId: string, showId: number) {
   return `flashtix:attempt:${userId}:${showId}`;
 }
 
-async function apiError(response: Response): Promise<string> {
-  try {
-    const data: unknown = await response.json();
-    if (data && typeof data === "object") {
-      const details = data as Record<string, unknown>;
-      if (typeof details.detail === "string") return details.detail;
-      if (typeof details.message === "string") return details.message;
-    }
-  } catch {
-    // Default to the status code when no JSON error body exists.
-  }
-  return `Request failed (HTTP ${response.status})`;
-}
-
 function readAttempt(key: string): PendingAttempt | null {
   try {
     const raw = sessionStorage.getItem(key);
@@ -179,7 +167,8 @@ export default function EventBookingPanel({
         const response = await fetch(`/api/shows?eventId=${eventId}`, {
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(await apiError(response));
+        if (!response.ok)
+          throw new Error(await extractApiError(response, "events"));
         const data: Show[] = await response.json();
         if (!Array.isArray(data))
           throw new Error("Invalid showtimes response.");
@@ -193,9 +182,9 @@ export default function EventBookingPanel({
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : "Unable to load shows.",
-          );
+          const msg = toFriendlyError(err, "Unable to load showtimes right now.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!controller.signal.aborted) setLoadingShows(false);
@@ -218,7 +207,8 @@ export default function EventBookingPanel({
         const response = await fetch(`/api/shows/${showId}/seats`, {
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(await apiError(response));
+        if (!response.ok)
+          throw new Error(await extractApiError(response, "events"));
         const data: ShowSeat[] = await response.json();
         if (!Array.isArray(data))
           throw new Error("Invalid seat availability response.");
@@ -232,9 +222,12 @@ export default function EventBookingPanel({
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : "Unable to load seats.",
+          const msg = toFriendlyError(
+            err,
+            "Unable to load seat availability right now.",
           );
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!controller.signal.aborted) setLoadingSeats(false);
@@ -310,9 +303,10 @@ export default function EventBookingPanel({
         }
         setReservation(null);
         setSelectedSeatIds([]);
-        setMessage(
-          "Your seat hold has expired. If you started a payment, check My Bookings before paying again.",
-        );
+        const expiredMsg =
+          "Your seat hold has expired. If you started a payment, check My Bookings before paying again.";
+        setMessage(expiredMsg);
+        toast.warning(expiredMsg);
         refreshSeats();
       }
     }, 1000);
@@ -506,7 +500,7 @@ export default function EventBookingPanel({
           sessionStorage.removeItem(key);
           refreshSeats();
         }
-        throw new Error(await apiError(response));
+        throw new Error(await extractApiError(response, "reservation"));
       }
 
       const created: Reservation = await response.json();
@@ -527,12 +521,15 @@ export default function EventBookingPanel({
       setReservation(created);
       setSelectedSeatIds([]);
       setNow(Date.now());
-      setMessage("Seats reserved! Complete payment before the hold expires.");
+      const reserveMsg =
+        "Seats reserved! Complete payment before the hold expires.";
+      setMessage(reserveMsg);
+      toast.success(reserveMsg);
       refreshSeats();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to create reservation.",
-      );
+      const msg = toFriendlyError(err, "Unable to reserve seats right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -557,17 +554,21 @@ export default function EventBookingPanel({
         logout();
         throw new Error("Your login has expired. Please sign in again.");
       }
-      if (!response.ok) throw new Error(await apiError(response));
+      if (!response.ok) {
+        throw new Error(await extractApiError(response, "reservation"));
+      }
 
       sessionStorage.removeItem(reservationKey(user.userId, current.showId));
       setReservation(null);
       setSelectedSeatIds([]);
-      setMessage("Reservation cancelled. Seats are now available.");
+      const cancelMsg = "Reservation cancelled. Seats are now available.";
+      setMessage(cancelMsg);
+      toast.info(cancelMsg);
       refreshSeats();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to cancel reservation.",
-      );
+      const msg = toFriendlyError(err, "Unable to cancel reservation right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setCancelling(false);
     }
@@ -588,9 +589,10 @@ export default function EventBookingPanel({
     setReservation(null);
     setSelectedSeatIds([]);
     setError(null);
-    setMessage(
-      "Payment verified. Your tickets are confirmed! Open My Bookings to view them.",
-    );
+    const confirmedMsg =
+      "Payment verified. Your tickets are confirmed! Open My Bookings to view them.";
+    setMessage(confirmedMsg);
+    toast.success("Payment verified! Your tickets are confirmed.");
     refreshSeats();
   }
 

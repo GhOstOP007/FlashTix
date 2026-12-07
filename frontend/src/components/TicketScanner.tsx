@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-
 import {
+  AlertCircle,
   AlertTriangle,
   Ban,
   Camera,
@@ -9,11 +9,31 @@ import {
   ScanLine,
   ShieldAlert,
   Ticket,
-  X,
 } from "lucide-react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { useAuth } from "../context/AuthContext";
-import "./TicketScanner.css";
 
 interface EventOption {
   id: number;
@@ -68,6 +88,19 @@ function formatShowTime(value: string) {
     timeStyle: "short",
     timeZone: "Asia/Kolkata",
   }).format(new Date(value));
+}
+
+function outcomeClasses(outcome: ValidationOutcome): string {
+  switch (outcome) {
+    case "VALID":
+      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    case "ALREADY_USED":
+      return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+    case "CANCELLED":
+    case "INVALID":
+    default:
+      return "border-destructive/40 bg-destructive/10 text-destructive";
+  }
 }
 
 export default function TicketScanner({ onClose }: TicketScannerProps) {
@@ -365,225 +398,251 @@ export default function TicketScanner({ onClose }: TicketScannerProps) {
   function outcomeIcon(outcome: ValidationOutcome) {
     switch (outcome) {
       case "VALID":
-        return <CheckCircle2 size={24} />;
+        return <CheckCircle2 className="size-5 shrink-0" />;
       case "ALREADY_USED":
-        return <AlertTriangle size={24} />;
+        return <AlertTriangle className="size-5 shrink-0" />;
       case "CANCELLED":
-        return <Ban size={24} />;
+        return <Ban className="size-5 shrink-0" />;
       default:
-        return <ShieldAlert size={24} />;
+        return <ShieldAlert className="size-5 shrink-0" />;
     }
   }
 
+  const selectedEvent = events.find((e) => e.id === selectedEventId);
+  const selectedShow = shows.find((s) => s.id === selectedShowId);
+
   return (
-    <div
-      className="ticket-scanner-backdrop"
-      onClick={() => {
-        stopCamera();
-        onClose();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          stopCamera();
+          onClose();
+        }
       }}
     >
-      <section
-        className="ticket-scanner-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ticket-scanner-title"
-        onClick={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        <header className="ticket-scanner-header">
-          <div>
-            <span className="ticket-scanner-eyebrow">
-              VENUE ENTRY CHECK-IN · {user?.role ?? "STAFF"}
-            </span>
-            <h2 id="ticket-scanner-title">Gate Ticket Scanner</h2>
-            <p>
-              Select the active showtime, scan a guest QR pass, or enter a
-              ticket code manually.
-            </p>
-          </div>
+      <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="border-b px-6 py-5">
+          <span className="text-[11px] font-semibold tracking-widest text-primary uppercase">
+            Venue Entry Check-In · {user?.role ?? "STAFF"}
+          </span>
+          <DialogTitle id="ticket-scanner-title" className="text-2xl font-bold">
+            Gate Ticket Scanner
+          </DialogTitle>
+          <DialogDescription>
+            Select the active showtime, scan a guest QR pass, or enter a ticket
+            code manually.
+          </DialogDescription>
+        </DialogHeader>
 
-          <button
-            type="button"
-            className="ticket-scanner-close"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
-            aria-label="Close ticket scanner"
-          >
-            <X size={21} />
-          </button>
-        </header>
-
-        <div className="ticket-scanner-controls">
-          <label>
-            <span>Event</span>
-            <select
-              value={selectedEventId ?? ""}
-              onChange={(e) => setSelectedEventId(Number(e.target.value))}
-            >
-              {events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.title} ({ev.venueName})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            <span>Showtime</span>
-            <select
-              value={selectedShowId ?? ""}
-              onChange={(e) => setSelectedShowId(Number(e.target.value))}
-            >
-              {shows.map((show) => (
-                <option key={show.id} value={show.id}>
-                  Show #{show.id} · {formatShowTime(show.startTime)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="ticket-scanner-camera-card">
-          <div className="ticket-scanner-camera-bar">
-            <span>
-              <ScanLine size={16} />
-              Camera QR Scanner
-            </span>
-            <button
-              type="button"
-              className="ticket-scanner-camera-btn"
-              onClick={() =>
-                cameraActive ? stopCamera() : void startCamera()
-              }
-            >
-              {cameraActive ? (
-                <>
-                  <CameraOff size={16} /> Stop Camera
-                </>
-              ) : (
-                <>
-                  <Camera size={16} /> Start Camera
-                </>
-              )}
-            </button>
-          </div>
-
-          <div className="ticket-scanner-video-wrap">
-            <video
-              ref={videoRef}
-              className={`ticket-scanner-video ${cameraActive ? "active" : ""}`}
-              muted
-              playsInline
-            />
-            {!cameraActive && (
-              <div className="ticket-scanner-video-idle">
-                <Camera size={32} />
-                <span>Camera preview is paused</span>
+        <ScrollArea className="max-h-[75vh] flex-1 px-6 py-5">
+          <div className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Event</Label>
+                <Select
+                  value={selectedEventId !== null ? String(selectedEventId) : ""}
+                  onValueChange={(value) => {
+                    if (value) setSelectedEventId(Number(value));
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select event">
+                      {selectedEvent
+                        ? `${selectedEvent.title} (${selectedEvent.venueName})`
+                        : undefined}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {events.map((ev) => (
+                      <SelectItem key={ev.id} value={String(ev.id)}>
+                        {ev.title} ({ev.venueName})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            )}
-          </div>
 
-          {cameraError && (
-            <p className="ticket-scanner-camera-note">{cameraError}</p>
-          )}
-        </div>
-
-        <form className="ticket-scanner-manual" onSubmit={handleManualSubmit}>
-          <label htmlFor="manual-ticket-input">
-            Manual Ticket Code or QR Token
-          </label>
-          <div className="ticket-scanner-manual-row">
-            <input
-              id="manual-ticket-input"
-              type="text"
-              value={manualInput}
-              onChange={(e) => setManualInput(e.target.value)}
-              placeholder="FTX-XXXXXXXXXX or FTX1...."
-              autoComplete="off"
-            />
-            <button
-              type="submit"
-              disabled={
-                submitting || selectedShowId === null || !manualInput.trim()
-              }
-            >
-              <Ticket size={16} />
-              {submitting ? "Checking..." : "Validate"}
-            </button>
-          </div>
-        </form>
-
-        {apiError && (
-          <div className="ticket-scanner-error" role="alert">
-            {apiError}
-          </div>
-        )}
-
-        {latestResult && (
-          <div
-            className={`ticket-scanner-result ${latestResult.outcome
-              .toLowerCase()
-              .replace("_", "-")}`}
-            role="status"
-          >
-            <div className="ticket-scanner-result-head">
-              {outcomeIcon(latestResult.outcome)}
-              <div>
-                <strong>{latestResult.outcome.replace("_", " ")}</strong>
-                <p>{latestResult.message}</p>
+              <div className="space-y-1.5">
+                <Label>Showtime</Label>
+                <Select
+                  value={selectedShowId !== null ? String(selectedShowId) : ""}
+                  onValueChange={(value) => {
+                    if (value) setSelectedShowId(Number(value));
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select showtime">
+                      {selectedShow
+                        ? `Show #${selectedShow.id} · ${formatShowTime(selectedShow.startTime)}`
+                        : undefined}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {shows.map((show) => (
+                      <SelectItem key={show.id} value={String(show.id)}>
+                        Show #{show.id} · {formatShowTime(show.startTime)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
-            {(latestResult.ticketCode ||
-              latestResult.seatLabel ||
-              latestResult.checkedInAt) && (
-              <div className="ticket-scanner-result-meta">
-                {latestResult.ticketCode && (
-                  <span>Code: {latestResult.ticketCode}</span>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                <CardTitle className="flex items-center gap-2 text-sm font-medium">
+                  <ScanLine className="size-4 text-primary" />
+                  Camera QR Scanner
+                </CardTitle>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={cameraActive ? "destructive" : "outline"}
+                  onClick={() =>
+                    cameraActive ? stopCamera() : void startCamera()
+                  }
+                >
+                  {cameraActive ? (
+                    <>
+                      <CameraOff className="size-4" /> Stop Camera
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="size-4" /> Start Camera
+                    </>
+                  )}
+                </Button>
+              </CardHeader>
+
+              <CardContent className="space-y-3">
+                <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-muted">
+                  <video
+                    ref={videoRef}
+                    className={`size-full object-cover ${cameraActive ? "block" : "hidden"}`}
+                    muted
+                    playsInline
+                  />
+                  {!cameraActive && (
+                    <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
+                      <Camera className="size-8" />
+                      <span>Camera preview is paused</span>
+                    </div>
+                  )}
+                </div>
+
+                {cameraError && (
+                  <Alert variant="default" className="bg-muted/50">
+                    <AlertDescription className="text-xs">
+                      {cameraError}
+                    </AlertDescription>
+                  </Alert>
                 )}
-                {latestResult.seatLabel && (
-                  <span>
-                    Seat: {latestResult.seatLabel}
-                    {latestResult.seatType ? ` (${latestResult.seatType})` : ""}
-                  </span>
-                )}
-                {latestResult.checkedInAt && (
-                  <span>
-                    Checked in: {formatShowTime(latestResult.checkedInAt)}
-                  </span>
-                )}
+              </CardContent>
+            </Card>
+
+            <form className="space-y-2" onSubmit={handleManualSubmit}>
+              <Label htmlFor="manual-ticket-input">
+                Manual Ticket Code or QR Token
+              </Label>
+              <div className="flex gap-2">
+                <Input
+                  id="manual-ticket-input"
+                  type="text"
+                  className="font-mono"
+                  value={manualInput}
+                  onChange={(e) => setManualInput(e.target.value)}
+                  placeholder="FTX-XXXXXXXXXX or FTX1...."
+                  autoComplete="off"
+                />
+                <Button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    selectedShowId === null ||
+                    !manualInput.trim()
+                  }
+                >
+                  <Ticket className="size-4" />
+                  {submitting ? "Checking..." : "Validate"}
+                </Button>
+              </div>
+            </form>
+
+            {apiError && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertDescription>{apiError}</AlertDescription>
+              </Alert>
+            )}
+
+            {latestResult && (
+              <Alert
+                role="status"
+                className={outcomeClasses(latestResult.outcome)}
+              >
+                {outcomeIcon(latestResult.outcome)}
+                <AlertTitle className="font-semibold">
+                  {latestResult.outcome.replace("_", " ")}
+                </AlertTitle>
+                <AlertDescription className="space-y-2 text-current">
+                  <p>{latestResult.message}</p>
+                  {(latestResult.ticketCode ||
+                    latestResult.seatLabel ||
+                    latestResult.checkedInAt) && (
+                    <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                      {latestResult.ticketCode && (
+                        <Badge variant="outline" className="font-mono">
+                          Code: {latestResult.ticketCode}
+                        </Badge>
+                      )}
+                      {latestResult.seatLabel && (
+                        <Badge variant="outline">
+                          Seat: {latestResult.seatLabel}
+                          {latestResult.seatType
+                            ? ` (${latestResult.seatType})`
+                            : ""}
+                        </Badge>
+                      )}
+                      {latestResult.checkedInAt && (
+                        <Badge variant="outline">
+                          Checked in: {formatShowTime(latestResult.checkedInAt)}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {recentHistory.length > 1 && (
+              <div className="space-y-2">
+                <Separator />
+                <h3 className="text-sm font-semibold">Recent Scans</h3>
+                <div className="space-y-1.5">
+                  {recentHistory.slice(1).map((item, idx) => (
+                    <div
+                      key={`${item.ticketCode ?? "none"}-${idx}`}
+                      className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2 text-xs"
+                    >
+                      <Badge
+                        variant="outline"
+                        className={outcomeClasses(item.outcome)}
+                      >
+                        {item.outcome.replace("_", " ")}
+                      </Badge>
+                      <span className="font-mono text-muted-foreground">
+                        {item.ticketCode ?? "Unknown"}
+                        {item.seatLabel ? ` · Seat ${item.seatLabel}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
-        )}
-
-        {recentHistory.length > 1 && (
-          <div className="ticket-scanner-history">
-            <h3>Recent Scans</h3>
-            <ul>
-              {recentHistory.slice(1).map((item, idx) => (
-                <li key={`${item.ticketCode ?? "none"}-${idx}`}>
-                  <span
-                    className={`history-pill ${item.outcome
-                      .toLowerCase()
-                      .replace("_", "-")}`}
-                  >
-                    {item.outcome.replace("_", " ")}
-                  </span>
-                  <span>
-                    {item.ticketCode ?? "Unknown"}
-                    {item.seatLabel ? ` · Seat ${item.seatLabel}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-    </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 }

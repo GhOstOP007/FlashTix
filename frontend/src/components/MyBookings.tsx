@@ -1,21 +1,45 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   CalendarDays,
+  CheckCircle2,
   Clock3,
   MapPin,
   QrCode,
   RefreshCw,
   Ticket,
-  X,
   XCircle,
 } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap";
 import { useAuth } from "../context/AuthContext";
-import "./MyBookings.css";
 
 type BookingStatus = "HELD" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
-
 type BookingFilter = "ALL" | "HELD" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
 
 interface Reservation {
@@ -87,10 +111,8 @@ function formatDate(value: string) {
 
 function formatCountdown(milliseconds: number) {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
-
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
-
   return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(
     2,
     "0",
@@ -104,25 +126,34 @@ function effectiveStatus(reservation: Reservation, now: number): BookingStatus {
   ) {
     return "EXPIRED";
   }
-
   return reservation.status as BookingStatus;
+}
+
+function statusBadgeClasses(status: BookingStatus): string {
+  switch (status) {
+    case "CONFIRMED":
+      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    case "HELD":
+      return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+    case "CANCELLED":
+      return "border-destructive/40 bg-destructive/10 text-destructive";
+    default:
+      return "border-border bg-muted text-muted-foreground";
+  }
 }
 
 async function getError(response: Response) {
   try {
     const body = await response.json();
-
     if (typeof body.detail === "string") {
       return body.detail;
     }
-
     if (typeof body.message === "string") {
       return body.message;
     }
   } catch {
     // Use HTTP status if the body is unavailable.
   }
-
   return `Request failed (HTTP ${response.status})`;
 }
 
@@ -133,27 +164,18 @@ export default function MyBookings({
   const { user, accessToken, isAuthenticated, logout } = useAuth();
 
   const [bookings, setBookings] = useState<Reservation[]>([]);
-
   const [bookingInfo, setBookingInfo] = useState<Record<number, BookingInfo>>(
     {},
   );
-
   const [filter, setFilter] = useState<BookingFilter>("ALL");
-
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-
+  const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   const [message, setMessage] = useState<string | null>(null);
-
-  const [now, setNow] = useState(Date.now());
-
-  // ---------------------------------------------
-  // 1. Fetch reservation history and event info
-  // ---------------------------------------------
+  const [now, setNow] = useState(() => Date.now());
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const loadBookings = useCallback(
     async (signal?: AbortSignal) => {
@@ -189,7 +211,6 @@ export default function MyBookings({
           ),
         );
 
-        // Resolve each show's details only once.
         const showIds = [...new Set(data.map((booking) => booking.showId))];
 
         const details = await Promise.all(
@@ -203,12 +224,8 @@ export default function MyBookings({
 
             try {
               const [showResponse, seatsResponse] = await Promise.all([
-                fetch(`/api/shows/${showId}`, {
-                  signal,
-                }),
-                fetch(`/api/shows/${showId}/seats`, {
-                  signal,
-                }),
+                fetch(`/api/shows/${showId}`, { signal }),
+                fetch(`/api/shows/${showId}/seats`, { signal }),
               ]);
 
               if (!showResponse.ok) {
@@ -216,7 +233,6 @@ export default function MyBookings({
               }
 
               const show: ShowDetails = await showResponse.json();
-
               const info: BookingInfo = {
                 ...fallback,
                 showTime: show.startTime,
@@ -224,7 +240,6 @@ export default function MyBookings({
 
               if (seatsResponse.ok) {
                 const seats: SeatDetails[] = await seatsResponse.json();
-
                 info.seatLabels = Object.fromEntries(
                   seats.map((seat) => [
                     seat.id,
@@ -239,7 +254,6 @@ export default function MyBookings({
 
               if (eventResponse.ok) {
                 const event: EventDetails = await eventResponse.json();
-
                 info.eventTitle = event.title;
                 info.venue = `${event.venueName}, ${event.city}`;
               }
@@ -252,11 +266,9 @@ export default function MyBookings({
         );
 
         if (signal?.aborted) return;
-
         setBookingInfo(Object.fromEntries(details));
       } catch (err) {
         if (signal?.aborted) return;
-
         setError(
           err instanceof Error ? err.message : "Unable to load bookings.",
         );
@@ -270,27 +282,113 @@ export default function MyBookings({
     [accessToken, logout],
   );
 
-  // ---------------------------------------------
-  // 2. Load on mount / authentication change
-  // ---------------------------------------------
-
   useEffect(() => {
     const controller = new AbortController();
 
-    if (isAuthenticated && accessToken) {
-      void loadBookings(controller.signal);
-    } else {
-      setBookings([]);
-      setBookingInfo({});
-      setLoading(false);
+    async function fetchInitial() {
+      if (!isAuthenticated || !accessToken) {
+        return;
+      }
+      try {
+        const response = await fetch("/api/reservations", {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          signal: controller.signal,
+        });
+
+        if (response.status === 401) {
+          logout();
+          throw new Error("Your session has expired. Please log in again.");
+        }
+
+        if (!response.ok) {
+          throw new Error(await getError(response));
+        }
+
+        const data: Reservation[] = await response.json();
+        if (controller.signal.aborted) return;
+
+        setBookings(
+          [...data].sort(
+            (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+          ),
+        );
+
+        const showIds = [...new Set(data.map((booking) => booking.showId))];
+
+        const details = await Promise.all(
+          showIds.map(async (showId) => {
+            const fallback: BookingInfo = {
+              eventTitle: `Show #${showId}`,
+              venue: "Venue details unavailable",
+              showTime: null,
+              seatLabels: {},
+            };
+
+            try {
+              const [showResponse, seatsResponse] = await Promise.all([
+                fetch(`/api/shows/${showId}`, { signal: controller.signal }),
+                fetch(`/api/shows/${showId}/seats`, {
+                  signal: controller.signal,
+                }),
+              ]);
+
+              if (!showResponse.ok) {
+                return [showId, fallback] as const;
+              }
+
+              const show: ShowDetails = await showResponse.json();
+              const info: BookingInfo = {
+                ...fallback,
+                showTime: show.startTime,
+              };
+
+              if (seatsResponse.ok) {
+                const seats: SeatDetails[] = await seatsResponse.json();
+                info.seatLabels = Object.fromEntries(
+                  seats.map((seat) => [
+                    seat.id,
+                    `${seat.rowLabel}${seat.seatNumber}`,
+                  ]),
+                );
+              }
+
+              const eventResponse = await fetch(`/api/events/${show.eventId}`, {
+                signal: controller.signal,
+              });
+
+              if (eventResponse.ok) {
+                const event: EventDetails = await eventResponse.json();
+                info.eventTitle = event.title;
+                info.venue = `${event.venueName}, ${event.city}`;
+              }
+
+              return [showId, info] as const;
+            } catch {
+              return [showId, fallback] as const;
+            }
+          }),
+        );
+
+        if (controller.signal.aborted) return;
+        setBookingInfo(Object.fromEntries(details));
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setError(
+          err instanceof Error ? err.message : "Unable to load bookings.",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
     }
 
+    void fetchInitial();
     return () => controller.abort();
-  }, [isAuthenticated, accessToken, loadBookings]);
-
-  // ---------------------------------------------
-  // 3. Update countdowns
-  // ---------------------------------------------
+  }, [isAuthenticated, accessToken, logout]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -300,27 +398,9 @@ export default function MyBookings({
     return () => window.clearInterval(interval);
   }, []);
 
-  // Close with Escape
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
-  // ---------------------------------------------
-  // 4. Filter reservations
-  // ---------------------------------------------
-
   const filteredBookings = useMemo(() => {
     return bookings.filter((booking) => {
       if (filter === "ALL") return true;
-
       return effectiveStatus(booking, now) === filter;
     });
   }, [bookings, filter, now]);
@@ -332,19 +412,27 @@ export default function MyBookings({
     [bookings, now],
   );
 
-  // ---------------------------------------------
-  // 5. Cancel an active reservation
-  // ---------------------------------------------
+  useGSAP(
+    () => {
+      if (prefersReducedMotion() || loading || filteredBookings.length === 0) {
+        return;
+      }
+      gsap.from(".js-booking-card", {
+        y: 14,
+        opacity: 0,
+        duration: 0.35,
+        stagger: 0.05,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      });
+    },
+    { dependencies: [loading, filter, filteredBookings.length], scope: listRef },
+  );
 
-  async function cancelBooking(reservationId: string) {
+  async function confirmCancelBooking(reservationId: string) {
     if (!accessToken || cancellingId) return;
 
-    const confirmed = window.confirm(
-      "Cancel this reservation and release its seats?",
-    );
-
-    if (!confirmed) return;
-
+    setPendingCancelId(null);
     setCancellingId(reservationId);
     setError(null);
     setMessage(null);
@@ -378,8 +466,6 @@ export default function MyBookings({
       );
 
       setMessage("Reservation cancelled. Your seats have been released.");
-
-      // Keep the database as the source of truth.
       await loadBookings();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cancellation failed.");
@@ -388,229 +474,278 @@ export default function MyBookings({
     }
   }
 
-  // ---------------------------------------------
-  // 6. Render
-  // ---------------------------------------------
-
   return (
-    <div
-      className="my-bookings-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <section
-        className="my-bookings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="my-bookings-title"
+    <>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
       >
-        <header className="my-bookings-header">
-          <div>
-            <span className="my-bookings-eyebrow">YOUR EXPERIENCES</span>
-
-            <h2 id="my-bookings-title">My Bookings</h2>
-
-            <p>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          <DialogHeader className="border-b px-6 py-5">
+            <span className="text-[11px] font-semibold tracking-widest text-primary uppercase">
+              Your Experiences
+            </span>
+            <DialogTitle id="my-bookings-title" className="text-2xl font-bold">
+              My Bookings
+            </DialogTitle>
+            <DialogDescription>
               {user?.fullName
                 ? `Welcome, ${user.fullName}`
                 : "Manage your reservations"}
-            </p>
-          </div>
+            </DialogDescription>
+          </DialogHeader>
 
-          <button
-            type="button"
-            className="my-bookings-close"
-            onClick={onClose}
-            aria-label="Close bookings"
-          >
-            <X size={21} />
-          </button>
-        </header>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-6 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary" className="gap-1.5">
+                <Ticket className="size-3.5" />
+                {bookings.length} total
+              </Badge>
+              <Badge variant="outline" className="gap-1.5">
+                <Clock3 className="size-3.5" />
+                {activeCount} active
+              </Badge>
+            </div>
 
-        <div className="my-bookings-toolbar">
-          <div className="my-bookings-summary">
-            <span>
-              <Ticket size={16} />
-              {bookings.length} total
-            </span>
-
-            <span>
-              <Clock3 size={16} />
-              {activeCount} active
-            </span>
-          </div>
-
-          <button
-            type="button"
-            className="my-bookings-refresh"
-            disabled={refreshing}
-            onClick={() => void loadBookings()}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-        </div>
-
-        <div className="my-bookings-filters">
-          {FILTERS.map((item) => (
-            <button
+            <Button
               type="button"
-              key={item}
-              className={filter === item ? "active" : ""}
-              onClick={() => setFilter(item)}
+              variant="outline"
+              size="sm"
+              disabled={refreshing}
+              onClick={() => void loadBookings()}
             >
-              {item === "ALL"
-                ? "All"
-                : item.charAt(0) + item.slice(1).toLowerCase()}
-            </button>
-          ))}
-        </div>
-
-        {error && (
-          <div className="my-bookings-error" role="alert">
-            {error}
+              <RefreshCw
+                className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
           </div>
-        )}
 
-        {message && (
-          <div className="my-bookings-message" role="status">
-            {message}
+          <div className="border-b px-6 py-3">
+            <Tabs
+              value={filter}
+              onValueChange={(value) => setFilter(value as BookingFilter)}
+            >
+              <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+                {FILTERS.map((item) => (
+                  <TabsTrigger key={item} value={item} className="text-xs">
+                    {item === "ALL"
+                      ? "All"
+                      : item.charAt(0) + item.slice(1).toLowerCase()}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </div>
-        )}
 
-        {loading ? (
-          <div className="my-bookings-empty">Loading your reservations...</div>
-        ) : filteredBookings.length === 0 ? (
-          <div className="my-bookings-empty">
-            <Ticket size={38} />
-            <h3>No bookings found</h3>
-            <p>
-              {filter === "ALL"
-                ? "Your future experiences will appear here."
-                : "No reservations match this filter."}
-            </p>
-          </div>
-        ) : (
-          <div className="my-bookings-list">
-            {filteredBookings.map((booking) => {
-              const status = effectiveStatus(booking, now);
+          <ScrollArea className="max-h-[60vh] flex-1 px-6 py-4">
+            <div ref={listRef} className="space-y-4">
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircle className="size-4" />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
 
-              const info = bookingInfo[booking.showId];
-
-              const remainingMs = Date.parse(booking.expiresAt) - now;
-
-              const seatLabels = booking.showSeatIds.map(
-                (id) => info?.seatLabels[id] ?? `Seat #${id}`,
-              );
-
-              return (
-                <article
-                  className="my-booking-card"
-                  key={booking.reservationId}
+              {message && (
+                <Alert
+                  role="status"
+                  className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 >
-                  <div className="my-booking-card-heading">
-                    <div>
-                      <span className="my-booking-category">
-                        EVENT RESERVATION
-                      </span>
+                  <CheckCircle2 className="size-4" />
+                  <AlertDescription className="text-emerald-700 dark:text-emerald-300">
+                    {message}
+                  </AlertDescription>
+                </Alert>
+              )}
 
-                      <h3>{info?.eventTitle ?? `Show #${booking.showId}`}</h3>
-                    </div>
-
-                    <span
-                      className={`my-booking-status ${status.toLowerCase()}`}
-                    >
-                      {status}
-                    </span>
-                  </div>
-
-                  <div className="my-booking-meta">
-                    {info?.showTime && (
-                      <span>
-                        <CalendarDays size={15} />
-                        {formatDate(info.showTime)}
-                      </span>
-                    )}
-
-                    {info?.venue && (
-                      <span>
-                        <MapPin size={15} />
-                        {info.venue}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="my-booking-seat-list">
-                    {seatLabels.map((label, i) => (
-                      <span key={`${label}-${i}`}>{label}</span>
-                    ))}
-                  </div>
-
-                  <div className="my-booking-amount">
-                    <span>{booking.showSeatIds.length} seat(s)</span>
-
-                    <strong>{formatPrice(Number(booking.totalPrice))}</strong>
-                  </div>
-
-                  {status === "HELD" && (
-                    <div className="my-booking-timer">
-                      <Clock3 size={17} />
-                      <span>Hold expires in</span>
-                      <strong>{formatCountdown(remainingMs)}</strong>
-                    </div>
-                  )}
-
-                  <div className="my-booking-footer">
-                    <div className="my-booking-reference">
-                      <span>Reservation ID</span>
-
-                      <code>{booking.reservationId}</code>
-                    </div>
-
-                    {status === "CONFIRMED" && onViewTickets && (
-                      <button
-                        type="button"
-                        className="my-booking-tickets"
-                        onClick={() => onViewTickets(booking.reservationId)}
-                      >
-                        <QrCode size={16} />
-                        View Tickets
-                      </button>
-                    )}
-
-                    {status === "HELD" && (
-                      <button
-                        type="button"
-                        className="my-booking-cancel"
-                        disabled={cancellingId !== null}
-                        onClick={() =>
-                          void cancelBooking(booking.reservationId)
-                        }
-                      >
-                        <XCircle size={16} />
-
-                        {cancellingId === booking.reservationId
-                          ? "Cancelling..."
-                          : "Cancel"}
-                      </button>
-                    )}
-                  </div>
-
-                  {status === "HELD" && (
-                    <p className="my-booking-note">
-                      This is a temporary hold, not a confirmed ticket. Complete
-                      payment before the timer expires to issue your QR tickets.
+              {loading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-36 w-full rounded-xl" />
+                  <Skeleton className="h-36 w-full rounded-xl" />
+                </div>
+              ) : filteredBookings.length === 0 ? (
+                <Card className="border-dashed text-center">
+                  <CardContent className="flex flex-col items-center gap-2 py-10">
+                    <Ticket className="size-9 text-muted-foreground" />
+                    <h3 className="font-semibold">No bookings found</h3>
+                    <p className="text-sm text-muted-foreground">
+                      {filter === "ALL"
+                        ? "Your future experiences will appear here."
+                        : "No reservations match this filter."}
                     </p>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                filteredBookings.map((booking) => {
+                  const status = effectiveStatus(booking, now);
+                  const info = bookingInfo[booking.showId];
+                  const remainingMs = Date.parse(booking.expiresAt) - now;
+                  const seatLabels = booking.showSeatIds.map(
+                    (id) => info?.seatLabels[id] ?? `Seat #${id}`,
+                  );
+
+                  return (
+                    <Card
+                      key={booking.reservationId}
+                      className="js-booking-card"
+                    >
+                      <CardHeader className="pb-2">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                              Event Reservation
+                            </span>
+                            <CardTitle className="text-lg">
+                              {info?.eventTitle ?? `Show #${booking.showId}`}
+                            </CardTitle>
+                          </div>
+
+                          <Badge
+                            variant="outline"
+                            className={statusBadgeClasses(status)}
+                          >
+                            {status}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-3">
+                        <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                          {info?.showTime && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <CalendarDays className="size-3.5" />
+                              {formatDate(info.showTime)}
+                            </span>
+                          )}
+                          {info?.venue && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <MapPin className="size-3.5" />
+                              {info.venue}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {seatLabels.map((label, i) => (
+                            <Badge key={`${label}-${i}`} variant="secondary">
+                              {label}
+                            </Badge>
+                          ))}
+                        </div>
+
+                        <Separator />
+
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-muted-foreground">
+                            {booking.showSeatIds.length} seat(s)
+                          </span>
+                          <strong className="text-base">
+                            {formatPrice(Number(booking.totalPrice))}
+                          </strong>
+                        </div>
+
+                        {status === "HELD" && (
+                          <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                            <Clock3 className="size-4 shrink-0" />
+                            <span>Hold expires in</span>
+                            <strong className="ml-auto font-mono text-sm">
+                              {formatCountdown(remainingMs)}
+                            </strong>
+                          </div>
+                        )}
+
+                        {status === "HELD" && (
+                          <p className="text-xs text-muted-foreground">
+                            This is a temporary hold, not a confirmed ticket.
+                            Complete payment before the timer expires to issue
+                            your QR tickets.
+                          </p>
+                        )}
+                      </CardContent>
+
+                      <CardFooter className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div className="flex flex-col gap-0.5 text-xs">
+                          <span className="text-muted-foreground">
+                            Reservation ID
+                          </span>
+                          <code className="font-mono text-[11px]">
+                            {booking.reservationId}
+                          </code>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {status === "CONFIRMED" && onViewTickets && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                onViewTickets(booking.reservationId)
+                              }
+                            >
+                              <QrCode className="size-4" />
+                              View Tickets
+                            </Button>
+                          )}
+
+                          {status === "HELD" && (
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="sm"
+                              disabled={cancellingId !== null}
+                              onClick={() =>
+                                setPendingCancelId(booking.reservationId)
+                              }
+                            >
+                              <XCircle className="size-4" />
+                              {cancellingId === booking.reservationId
+                                ? "Cancelling..."
+                                : "Cancel"}
+                            </Button>
+                          )}
+                        </div>
+                      </CardFooter>
+                    </Card>
+                  );
+                })
+              )}
+            </div>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={pendingCancelId !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingCancelId(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this reservation?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will release your held seats immediately so other attendees
+              can book them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep Hold</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (pendingCancelId) {
+                  void confirmCancelBooking(pendingCancelId);
+                }
+              }}
+            >
+              Yes, Cancel Reservation
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

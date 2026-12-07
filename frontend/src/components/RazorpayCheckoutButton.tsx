@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, CreditCard, Loader2 } from "lucide-react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 const API_BASE = "/api";
 const CHECKOUT_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
@@ -185,17 +189,7 @@ export default function RazorpayCheckoutButton({
   const [message, setMessage] = useState("");
   const [needsReview, setNeedsReview] = useState(false);
 
-  // Prevent multiple concurrent checkout attempts
-  // even before React processes a state update.
   const busyRef = useRef(false);
-
-  useEffect(() => {
-    setLoading(false);
-    setConfirmed(false);
-    setNeedsReview(false);
-    setMessage("");
-    busyRef.current = false;
-  }, [reservationId]);
 
   async function startPayment() {
     if (busyRef.current || loading || confirmed || needsReview) {
@@ -222,8 +216,6 @@ export default function RazorpayCheckoutButton({
     try {
       await loadCheckoutScript();
 
-      // A valid HELD reservation must already exist.
-      // The backend checks its authoritative expiry.
       const order = await requestJson<PaymentOrder>(
         `${API_BASE}/dev/razorpay/orders`,
         accessToken,
@@ -268,7 +260,7 @@ export default function RazorpayCheckoutButton({
         },
 
         theme: {
-          color: "#2563eb",
+          color: "#4f46e5",
         },
 
         modal: {
@@ -349,8 +341,6 @@ export default function RazorpayCheckoutButton({
       checkout.on("payment.failed", (response: RazorpayFailure) => {
         paymentFailed = true;
 
-        // A failed attempt is not proof that the
-        // reservation has been cancelled.
         setMessage(
           response.error?.description ||
             "Payment failed. Check the payment " +
@@ -374,24 +364,27 @@ export default function RazorpayCheckoutButton({
   }
 
   return (
-    <div className="razorpay-checkout">
-      <button
+    <div className="space-y-3">
+      <Button
         type="button"
+        size="lg"
+        className={
+          confirmed
+            ? "w-full bg-emerald-600 text-white hover:bg-emerald-600"
+            : "w-full"
+        }
         onClick={startPayment}
         disabled={loading || confirmed || needsReview}
-        style={{
-          padding: "12px 20px",
-          borderRadius: "8px",
-          backgroundColor: confirmed ? "#16a34a" : "#2563eb",
-          color: "#ffffff",
-          border: "none",
-          fontSize: "14px",
-          fontWeight: 600,
-          cursor:
-            loading || confirmed || needsReview ? "not-allowed" : "pointer",
-          opacity: loading || confirmed || needsReview ? 0.7 : 1,
-        }}
       >
+        {confirmed ? (
+          <CheckCircle2 className="size-4" />
+        ) : needsReview ? (
+          <AlertTriangle className="size-4" />
+        ) : loading ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <CreditCard className="size-4" />
+        )}
         {confirmed
           ? "Booking Confirmed"
           : needsReview
@@ -399,21 +392,24 @@ export default function RazorpayCheckoutButton({
             : loading
               ? "Processing..."
               : "Pay with Razorpay (Test Mode)"}
-      </button>
+      </Button>
 
       {message && (
-        <p
+        <Alert
           role="status"
           aria-live="polite"
-          style={{
-            marginTop: "10px",
-            fontSize: "13px",
-            lineHeight: 1.5,
-            color: needsReview ? "#b45309" : "inherit",
-          }}
+          className={
+            needsReview
+              ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+              : confirmed
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : ""
+          }
         >
-          {message}
-        </p>
+          <AlertDescription className="text-xs leading-relaxed">
+            {message}
+          </AlertDescription>
+        </Alert>
       )}
     </div>
   );

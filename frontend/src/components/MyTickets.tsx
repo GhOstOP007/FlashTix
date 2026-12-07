@@ -1,17 +1,42 @@
-import { useEffect, useState } from "react";
-
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertCircle,
   CalendarDays,
   Download,
   MapPin,
   QrCode,
   RefreshCw,
   Ticket,
-  X,
 } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  applyPointerTilt,
+  gsap,
+  prefersReducedMotion,
+  resetPointerTilt,
+  useGSAP,
+} from "@/lib/gsap";
 import { useAuth } from "../context/AuthContext";
-import "./MyTickets.css";
 
 interface TicketItem {
   ticketId: string;
@@ -61,6 +86,21 @@ function formatDate(value: string) {
     timeStyle: "short",
     timeZone: "Asia/Kolkata",
   }).format(new Date(value));
+}
+
+function ticketStatusClass(status: string) {
+  switch (status.toUpperCase()) {
+    case "ACTIVE":
+    case "ISSUED":
+      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    case "CHECKED_IN":
+    case "USED":
+      return "border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300";
+    case "CANCELLED":
+      return "border-destructive/40 bg-destructive/10 text-destructive";
+    default:
+      return "border-border bg-muted text-muted-foreground";
+  }
 }
 
 async function queryTicketsWithQr(
@@ -131,6 +171,25 @@ export default function MyTickets({
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+
+  useGSAP(
+    () => {
+      if (prefersReducedMotion() || loading || tickets.length === 0) {
+        return;
+      }
+      gsap.from(".js-ticket-card", {
+        y: 16,
+        opacity: 0,
+        scale: 0.98,
+        duration: 0.4,
+        stagger: 0.06,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      });
+    },
+    { dependencies: [loading, tickets.length], scope: gridRef },
+  );
 
   useEffect(() => {
     if (!accessToken) {
@@ -228,183 +287,216 @@ export default function MyTickets({
   }
 
   return (
-    <div className="my-tickets-backdrop" onClick={onClose}>
-      <section
-        className="my-tickets-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="my-tickets-title"
-        onClick={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        <header className="my-tickets-header">
-          <div>
-            <span className="my-tickets-eyebrow">DIGITAL ENTRY PASSES</span>
-            <h2 id="my-tickets-title">My Tickets</h2>
-            <p>
-              {user?.fullName
-                ? `${user.fullName} — Present one QR pass per seat at entry`
-                : "Present one QR pass per seat at entry"}
-            </p>
-          </div>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+        <DialogHeader className="border-b px-6 py-5">
+          <span className="text-[11px] font-semibold tracking-widest text-primary uppercase">
+            Digital Entry Passes
+          </span>
+          <DialogTitle id="my-tickets-title" className="text-2xl font-bold">
+            My Tickets
+          </DialogTitle>
+          <DialogDescription>
+            {user?.fullName
+              ? `${user.fullName} — Present one QR pass per seat at entry`
+              : "Present one QR pass per seat at entry"}
+          </DialogDescription>
+        </DialogHeader>
 
-          <button
-            type="button"
-            className="my-tickets-close"
-            onClick={onClose}
-            aria-label="Close tickets"
-          >
-            <X size={21} />
-          </button>
-        </header>
-
-        <div className="my-tickets-toolbar">
-          <div className="my-tickets-summary">
-            <span>
-              <QrCode size={16} />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-6 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary" className="gap-1.5">
+              <QrCode className="size-3.5" />
               {tickets.length} ticket(s)
-            </span>
+            </Badge>
 
             {reservationFilter && (
-              <button
+              <Button
                 type="button"
-                className="my-tickets-filter-clear"
+                variant="outline"
+                size="xs"
                 onClick={() => setReservationFilter(null)}
               >
-                Showing booking {reservationFilter.slice(0, 8)}... · Show all
-              </button>
+                Booking {reservationFilter.slice(0, 8)}... · Show all
+              </Button>
             )}
           </div>
 
-          <button
+          <Button
             type="button"
-            className="my-tickets-refresh"
+            variant="outline"
+            size="sm"
             disabled={refreshing}
             onClick={() => void refreshTickets()}
           >
-            <RefreshCw size={16} />
+            <RefreshCw
+              className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+            />
             Refresh
-          </button>
+          </Button>
         </div>
 
-        {error && (
-          <div className="my-tickets-error" role="alert">
-            {error}
-          </div>
-        )}
+        <ScrollArea className="max-h-[65vh] flex-1 px-6 py-4">
+          <div className="space-y-4">
+            {error && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
 
-        {loading ? (
-          <div className="my-tickets-empty">Loading your tickets...</div>
-        ) : tickets.length === 0 ? (
-          <div className="my-tickets-empty">
-            <Ticket size={38} />
-            <h3>No tickets issued yet</h3>
-            <p>
-              Confirmed seat reservations automatically generate a unique QR
-              ticket for each seat.
-            </p>
-          </div>
-        ) : (
-          <div className="my-tickets-grid">
-            {tickets.map((ticket) => {
-              const qr = qrByTicketId[ticket.ticketId];
-              const seatLabel = `${ticket.rowLabel}${ticket.seatNumber}`;
+            {loading ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Skeleton className="h-56 w-full rounded-xl" />
+                <Skeleton className="h-56 w-full rounded-xl" />
+              </div>
+            ) : tickets.length === 0 ? (
+              <Card className="border-dashed text-center">
+                <CardContent className="flex flex-col items-center gap-2 py-10">
+                  <Ticket className="size-9 text-muted-foreground" />
+                  <h3 className="font-semibold">No tickets issued yet</h3>
+                  <p className="max-w-md text-sm text-muted-foreground">
+                    Confirmed seat reservations automatically generate a unique
+                    QR ticket for each seat.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div ref={gridRef} className="grid gap-4 md:grid-cols-2">
+                {tickets.map((ticket) => {
+                  const qr = qrByTicketId[ticket.ticketId];
+                  const seatLabel = `${ticket.rowLabel}${ticket.seatNumber}`;
 
-              return (
-                <article className="my-ticket-card" key={ticket.ticketId}>
-                  <div className="my-ticket-top">
-                    <div>
-                      <span className="my-ticket-category">
-                        {ticket.eventCategory}
-                      </span>
-                      <h3>{ticket.eventTitle}</h3>
-                    </div>
-
-                    <span
-                      className={`my-ticket-status ${ticket.status.toLowerCase()}`}
-                    >
-                      {ticket.status}
-                    </span>
-                  </div>
-
-                  <div className="my-ticket-meta">
-                    <span>
-                      <CalendarDays size={15} />
-                      {formatDate(ticket.showStartTime)}
-                    </span>
-                    <span>
-                      <MapPin size={15} />
-                      {ticket.venueName}, {ticket.city}
-                    </span>
-                  </div>
-
-                  <div className="my-ticket-body">
-                    <div className="my-ticket-qr-box">
-                      {qr ? (
-                        <img
-                          src={`data:image/svg+xml;utf8,${encodeURIComponent(
-                            qr.qrSvg,
-                          )}`}
-                          alt={`QR code for ticket ${ticket.ticketCode}, seat ${seatLabel}`}
-                          className="my-ticket-qr-img"
-                        />
-                      ) : (
-                        <div className="my-ticket-qr-placeholder">
-                          <QrCode size={42} />
-                          <span>QR unavailable</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="my-ticket-details">
-                      <div className="my-ticket-detail-row">
-                        <span>Seat</span>
-                        <strong>
-                          {seatLabel} · {ticket.seatType}
-                        </strong>
-                      </div>
-                      <div className="my-ticket-detail-row">
-                        <span>Ticket Code</span>
-                        <code>{ticket.ticketCode}</code>
-                      </div>
-                      <div className="my-ticket-detail-row">
-                        <span>Price</span>
-                        <strong>{formatPrice(Number(ticket.price))}</strong>
-                      </div>
-                      <div className="my-ticket-detail-row">
-                        <span>Booking Ref</span>
-                        <code>{ticket.reservationId}</code>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="my-ticket-footer">
-                    <span className="my-ticket-issued">
-                      Issued {formatDate(ticket.issuedAt)}
-                    </span>
-
-                    <button
-                      type="button"
-                      className="my-ticket-download"
-                      disabled={
-                        ticket.status === "CANCELLED" ||
-                        downloadingId === ticket.ticketId
+                  return (
+                    <Card
+                      key={ticket.ticketId}
+                      onMouseMove={(e) =>
+                        applyPointerTilt(
+                          e.currentTarget,
+                          e.clientX,
+                          e.clientY,
+                          4,
+                          -2,
+                        )
                       }
-                      onClick={() => void downloadTicket(ticket)}
+                      onMouseLeave={(e) => resetPointerTilt(e.currentTarget)}
+                      className="js-ticket-card flex flex-col will-change-transform"
                     >
-                      <Download size={16} />
-                      {downloadingId === ticket.ticketId
-                        ? "Downloading..."
-                        : "Download Ticket"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                      <CardHeader className="pb-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <Badge variant="outline" className="text-[10px]">
+                              {ticket.eventCategory}
+                            </Badge>
+                            <CardTitle className="text-base">
+                              {ticket.eventTitle}
+                            </CardTitle>
+                          </div>
+
+                          <Badge
+                            variant="outline"
+                            className={ticketStatusClass(ticket.status)}
+                          >
+                            {ticket.status}
+                          </Badge>
+                        </div>
+
+                        <div className="flex flex-col gap-1 pt-1 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarDays className="size-3.5 shrink-0" />
+                            {formatDate(ticket.showStartTime)}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin className="size-3.5 shrink-0" />
+                            {ticket.venueName}, {ticket.city}
+                          </span>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="flex flex-1 flex-col gap-4 sm:flex-row sm:items-center">
+                        <div className="flex size-32 shrink-0 items-center justify-center self-center rounded-xl border bg-white p-2 shadow-xs">
+                          {qr ? (
+                            <img
+                              src={`data:image/svg+xml;utf8,${encodeURIComponent(
+                                qr.qrSvg,
+                              )}`}
+                              alt={`QR code for ticket ${ticket.ticketCode}, seat ${seatLabel}`}
+                              className="size-full object-contain"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center gap-1 text-center text-xs text-slate-500">
+                              <QrCode className="size-8" />
+                              <span>QR unavailable</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">Seat</span>
+                            <strong className="text-sm">
+                              {seatLabel} · {ticket.seatType}
+                            </strong>
+                          </div>
+                          <Separator />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">
+                              Ticket Code
+                            </span>
+                            <code className="truncate font-mono font-semibold">
+                              {ticket.ticketCode}
+                            </code>
+                          </div>
+                          <Separator />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">Price</span>
+                            <strong>{formatPrice(Number(ticket.price))}</strong>
+                          </div>
+                          <Separator />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">
+                              Booking Ref
+                            </span>
+                            <code className="truncate font-mono text-[11px]">
+                              {ticket.reservationId.slice(0, 12)}...
+                            </code>
+                          </div>
+                        </div>
+                      </CardContent>
+
+                      <CardFooter className="mt-auto flex items-center justify-between gap-2 py-3">
+                        <span className="text-[11px] text-muted-foreground">
+                          Issued {formatDate(ticket.issuedAt)}
+                        </span>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={
+                            ticket.status === "CANCELLED" ||
+                            downloadingId === ticket.ticketId
+                          }
+                          onClick={() => void downloadTicket(ticket)}
+                        >
+                          <Download className="size-3.5" />
+                          {downloadingId === ticket.ticketId
+                            ? "Downloading..."
+                            : "Download Ticket"}
+                        </Button>
+                      </CardFooter>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </section>
-    </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 }

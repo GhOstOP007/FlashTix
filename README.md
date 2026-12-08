@@ -110,15 +110,31 @@ git clone https://github.com/GhOstOP007/FlashTix.git
 cd FlashTix
 ```
 
-### 2. Configure the backend
+### 2. Configure and start the backend
 
-Configure your PostgreSQL connection and JWT signing secret using the Spring Boot configuration/environment variable names defined in your local `backend/src/main/resources/` files.
-
-For Razorpay Test Mode, configure these environment variables in the **same PowerShell session** that launches the backend:
+Ensure the Docker containers from above are running and healthy (`docker compose ps`). Then run the following in the **same PowerShell session** that launches the backend:
 
 ```powershell
+# Fix Windows IST -> PostgreSQL timezone compatibility ("Asia/Calcutta" -> "UTC")
 $env:JAVA_TOOL_OPTIONS = "-Duser.timezone=UTC"
+
+# Enable dev profile (turns on Redis caching/rate limiting + Kafka event streaming)
 $env:SPRING_PROFILES_ACTIVE = "dev"
+
+# Required local dev secrets (replace with your own generated random secrets before sharing/deploying)
+# - FLASHTIX_JWT_SECRET_BASE64: Base64-encoded 32+ byte secret
+# - RAZORPAY_WEBHOOK_SECRET: 16+ character string
+$env:FLASHTIX_JWT_SECRET_BASE64 = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+$env:RAZORPAY_WEBHOOK_SECRET = "dev_razorpay_webhook_secret_123456"
+
+# Optional: override the default seeded admin account (defaults: admin@admin.com / admin@123)
+$env:FLASHTIX_ADMIN_BOOTSTRAP_EMAIL = "admin@flashtix.local"
+$env:FLASHTIX_ADMIN_BOOTSTRAP_PASSWORD = "FlashTix#Admin2026!"
+```
+
+*(Optional)* For **Razorpay Test Mode Checkout**, also set your test keys in the same session:
+
+```powershell
 $env:RAZORPAY_ORDERS_ENABLED = "true"
 
 $env:RAZORPAY_KEY_ID = Read-Host "Razorpay Test Key ID"
@@ -132,7 +148,7 @@ try {
 }
 ```
 
-**Never commit passwords, JWT signing secrets, API key secrets, or private `.env` files.** The webhook secret is separate from the Razorpay API key secret.
+**Never commit real passwords, JWT signing secrets, API key secrets, or private `.env` files.** The webhook secret is separate from the Razorpay API key secret.
 
 Start the backend:
 
@@ -141,9 +157,9 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-The API normally runs at **http://localhost:8080**.
+The API normally runs at **http://localhost:8080** (verify database, Redis, and Kafka status at **http://localhost:8080/api/health**).
 
-> **Note:** A local PostgreSQL database with the application's expected credentials and schema must be available. Flyway applies migrations on application startup when configured.
+> **Note:** Flyway automatically validates and applies database migrations on startup against PostgreSQL (`localhost:5432/flashtix`).
 
 ### 3. Start the frontend
 
